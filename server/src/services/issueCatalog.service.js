@@ -43,8 +43,11 @@ export function listSimulations() {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Picks a codebase for the role that has a ticket at this difficulty, then a ticket in it. */
-export function pickTicket(roleId, difficulty) {
+/**
+ * Picks a codebase for the role that has a ticket at this difficulty, then a ticket in it.
+ * Tickets in `seen` ("simulationId:issueId") come up again only when there is nothing new left.
+ */
+export function pickTicket(roleId, difficulty, seen = new Set()) {
   const candidates = listSimulations()
     .filter((simulation) => simulation.roleId === roleId)
     .flatMap((simulation) =>
@@ -55,7 +58,9 @@ export function pickTicket(roleId, difficulty) {
   if (candidates.length === 0) {
     throw AppError.badRequest(`No ${difficulty} tasks are available for this role yet.`, 'NO_ISSUE_AVAILABLE');
   }
-  return candidates[Math.floor(Math.random() * candidates.length)];
+  const fresh = candidates.filter(({ simulationId, issue }) => !seen.has(`${simulationId}:${issue.id}`));
+  const pool = fresh.length > 0 ? fresh : candidates;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 export function getIssue(simulationId, issueId) {

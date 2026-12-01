@@ -5,13 +5,16 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
+import { minutesSpent } from '../session.service.js';
+import { loading } from '../../middleware/storage.js';
 import { loginsCollection, sessionsCollection, usersCollection } from '../../store/index.js';
 
 export const LOGIN_DAYS = 14;
 const LOGIN_MS = LOGIN_DAYS * 24 * 60 * 60 * 1000;
 
-export function saveUser(providerId, profile) {
+export async function saveUser(providerId, profile) {
   const id = `usr_${hash(`${providerId}:${profile.providerId}`).slice(0, 24)}`;
+  await loading(() => usersCollection.load(id));
   const existing = usersCollection.get(id);
   const now = new Date().toISOString();
   return usersCollection.save({
@@ -33,9 +36,12 @@ export function createLogin(userId) {
   return token;
 }
 
-export function findUserByToken(token) {
+export async function findUserByToken(token) {
   if (!token) return null;
-  const login = loginsCollection.get(hash(token));
+  const id = hash(token);
+  await loading(() => loginsCollection.loadOnce(id));
+  const login = loginsCollection.get(id);
+  if (login) await loading(() => usersCollection.loadOnce(login.userId));
   return login && login.expiresAt > Date.now() ? usersCollection.get(login.userId) : null;
 }
 
@@ -54,6 +60,9 @@ export function toPublicUser(user) {
   };
 }
 
+/** Brings the account's tickets up to date, before they are listed. */
+export const loadTickets = (userId) => loading(() => sessionsCollection.loadWhere('ownerId', userId));
+
 /** One summary per ticket this account submitted, newest first. */
 export function getHistory(userId) {
   return sessionsCollection
@@ -70,6 +79,8 @@ export function getHistory(userId) {
       score: session.result.score,
       resolved: session.result.testResult.allPassed,
       hintsUsed: session.hintLevel,
+      testRuns: session.testRuns.length,
+      minutes: minutesSpent(session),
       submittedAt: session.submittedAt,
     }))
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));

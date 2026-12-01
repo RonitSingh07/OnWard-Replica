@@ -8,10 +8,11 @@ Base URL: `http://localhost:5050/api`. All bodies are JSON. Errors use
 ### `GET /health`
 
 ```json
-{ "status": "ok", "ai": "openai" }
+{ "status": "ok", "ai": "openai", "storage": "mongodb" }
 ```
 
 `ai` is the first configured provider (`"openai"` or `"gemini"`), or `"fallback"` when no AI key is set.
+`storage` is `"mongodb"`, `"files"`, or `"unavailable"` (status 503) until the database is first reached.
 
 ### `GET /simulations`
 
@@ -56,15 +57,28 @@ Returns `{ "files": ["README.md", "src/app.js", ...] }`.
 
 ### `GET /sessions/:sessionId/files/content?path=src/app.js`
 
-Returns `{ "path": string, "content": string }`.
+Returns `{ "path": string, "content": string, "hash": string }`.
 
 ### `PUT /sessions/:sessionId/files/content`
 
 ```json
-{ "path": "src/services/cartService.js", "content": "..." }
+{ "path": "src/services/cartService.js", "content": "...", "baseHash": "..." }
 ```
 
-Only `.js`, `.json` and `.md` files up to 200 KB. Returns `{ "path": string, "savedAt": string }`.
+Only `.js`, `.json` and `.md` files up to 200 KB. Returns
+`{ "path": string, "hash": string, "version": number, "savedAt": string }`.
+
+`baseHash` (optional) is the `hash` the edit started from. If the file changed since,
+nothing is overwritten and the reply is `409 FILE_CHANGED_ELSEWHERE`.
+
+### `DELETE /sessions/:sessionId/workspace`
+
+Back to the original code. Chats, hints and test runs stay. Returns `{ "session": Session }`.
+
+### `GET /tasks`
+
+Signed-in only (`401 SIGN_IN_REQUIRED` for guests). `{ "tasks": Task[], "permanent": boolean }`: every ticket of the
+account, the most recently worked on first. `permanent` is false when no database is connected.
 
 ### `POST /sessions/:sessionId/test-runs`
 

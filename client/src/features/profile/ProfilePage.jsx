@@ -2,6 +2,7 @@ import { useState } from 'react';
 import AppBar from '../../components/layout/AppBar.jsx';
 import { badgesFor, guestProfile, levelFor, summarise, useProfile } from '../../lib/profile.js';
 import ActivityGrid from './ActivityGrid.jsx';
+import Breakdown from './Breakdown.jsx';
 import Badges from './Badges.jsx';
 import ProfileBanner from './ProfileBanner.jsx';
 import ScoreTrend from './ScoreTrend.jsx';
@@ -37,6 +38,7 @@ export default function ProfilePage() {
               </header>
               <ActivityGrid days={stats.days} selected={day} onSelect={setDay} />
             </section>
+            <Breakdown history={history} />
             <TicketList history={history} day={day} onClearDay={() => setDay(null)} />
           </div>
 

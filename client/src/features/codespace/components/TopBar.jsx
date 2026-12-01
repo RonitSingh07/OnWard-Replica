@@ -63,7 +63,7 @@ export default function TopBar({
 
       <span className="flex-1" />
 
-      <p className="hidden shrink-0 items-center gap-1.5 text-xs text-faint xl:flex" role="status">
+      <p className="hidden shrink-0 items-center gap-1.5 text-xs text-faint lg:flex" role="status" title={saveStatus.detail}>
         {saveStatus.tone === 'busy' && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
         {saveStatus.tone === 'ok' && <Check className="size-3.5" aria-hidden />}
         {saveStatus.tone === 'bad' && <CircleAlert className="size-3.5 text-[oklch(72%_0.16_30)]" aria-hidden />}

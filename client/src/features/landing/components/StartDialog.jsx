@@ -1,7 +1,8 @@
 import { PanelsTopLeft, Server, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { sessionsApi } from '../../../api/sessionsApi.js';
+import { tasksApi } from '../../../api/tasksApi.js';
 import { simulationsApi } from '../../../api/simulationsApi.js';
 import { openSignIn } from '../../../lib/account.js';
 import { useProfile } from '../../../lib/profile.js';
@@ -30,6 +31,7 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
   const [difficulty, setDifficulty] = useState('easy');
   const [roleId, setRoleId] = useState(initialRole ?? 'frontend-developer');
   const [simulations, setSimulations] = useState([]);
+  const [unfinished, setUnfinished] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -51,6 +53,14 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
       .then((data) => setSimulations(data.simulations))
       .catch(() => {});
   }, [open, simulations.length]);
+
+  useEffect(() => {
+    if (!open || !user) return;
+    tasksApi
+      .list()
+      .then(({ tasks }) => setUnfinished(tasks.filter((task) => task.status !== 'submitted').length))
+      .catch(() => {});
+  }, [open, user?.id]);
 
   const roleApps = simulations.filter((simulation) => simulation.roleId === roleId);
   const ticketCount = roleApps.reduce((total, simulation) => total + simulation.issueCount, 0);
@@ -88,6 +98,13 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
         {user ? (
           <p className="dialog__role">
             Signed in as <strong>{user.name}</strong>. This ticket is saved to your account.
+            {unfinished > 0 && (
+              <>
+                {' '}
+                You have {unfinished} unfinished {unfinished === 1 ? 'ticket' : 'tickets'} in{' '}
+                <Link to="/tasks">My tasks</Link>; starting another keeps {unfinished === 1 ? 'it' : 'them'}.
+              </>
+            )}
           </p>
         ) : (
           <label className="field">

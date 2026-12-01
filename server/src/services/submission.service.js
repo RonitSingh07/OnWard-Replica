@@ -11,7 +11,7 @@ import * as reviewer from './ai/reviewer.service.js';
 import * as workspace from './workspace.service.js';
 import { calculateScore } from './scoring.service.js';
 import { runWorkspaceTests } from './testRunner.service.js';
-import { SESSION_STATUS, assertStatus, getSession, saveSession, toPublicReview } from './session.service.js';
+import { SESSION_STATUS, assertStatus, getSession, minutesSpent, saveSession, toPublicReview, updateSession } from './session.service.js';
 
 const ROLE_TITLES = { 'frontend-developer': 'Frontend Developer', 'backend-developer': 'Backend Developer' };
 
@@ -20,8 +20,7 @@ export async function runTests(sessionId) {
   assertStatus(session, SESSION_STATUS.IN_PROGRESS);
 
   const testResult = await runForSession(session);
-  session.testRuns.push(summarizeRun(testResult));
-  saveSession(session);
+  updateSession(sessionId, (latest) => latest.testRuns.push(summarizeRun(testResult)));
 
   return testResult;
 }
@@ -53,15 +52,16 @@ export async function requestReview(sessionId) {
     testResult,
     review,
   };
-  session.testRuns.push(summarizeRun(testResult));
-  session.reviews = [...(session.reviews ?? []), attempt];
-  saveSession(session);
+  updateSession(sessionId, (latest) => {
+    latest.testRuns.push(summarizeRun(testResult));
+    latest.reviews = [...(latest.reviews ?? []), attempt];
+  });
 
   return toPublicReview(attempt);
 }
 
 export async function submit(sessionId) {
-  const session = getSession(sessionId);
+  let session = getSession(sessionId);
   assertStatus(session, SESSION_STATUS.IN_PROGRESS);
 
   const testResult = await runForSession(session);
@@ -72,6 +72,10 @@ export async function submit(sessionId) {
     lastReview?.diffHash === hashPatch(diff.patch)
       ? lastReview.review
       : await reviewer.reviewSubmission({ ticket: session.ticket, diff, testResult });
+
+  // The newest copy: a second submit, or a hint, may have arrived while the tests and review ran.
+  session = getSession(sessionId);
+  assertStatus(session, SESSION_STATUS.IN_PROGRESS);
   const score = calculateScore({
     resolved: testResult.allPassed,
     qualityScore: review.qualityScore,
@@ -105,7 +109,7 @@ export async function submit(sessionId) {
       teammateMessages: session.teammateMessages.filter((message) => message.author === 'student').length,
       testRuns: session.testRuns.length,
       filesChanged: diff.changedFiles,
-      minutesSpent: Math.max(1, Math.round((submittedAt - new Date(session.startedAt)) / 60000)),
+      minutesSpent: minutesSpent(session),
     },
     review: {
       summary: review.summary,

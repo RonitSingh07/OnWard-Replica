@@ -47,7 +47,12 @@ export default function LandingNav({ onStart, returnPoint, inert }) {
             </a>
           ))}
         </nav>
-        {resume && (
+        {user && (
+          <Link to="/tasks" className="key key--small nav__resume nav__tasks">
+            My tasks
+          </Link>
+        )}
+        {!user && resume && (
           <Link to={resume.to} className="key key--small nav__resume" aria-label={`Continue ${resume.ticket}`}>
             Continue<span className="nav__ticket">{resume.ticket}</span>
           </Link>
@@ -56,7 +61,7 @@ export default function LandingNav({ onStart, returnPoint, inert }) {
           Profile
         </Link>
         {!user && (
-          <button type="button" className="key key--small nav__resume nav__signin" onClick={() => openSignIn()}>
+          <button type="button" className="key key--small nav__resume nav__signin" onClick={() => openSignIn('/tasks')}>
             Sign in
           </button>
         )}

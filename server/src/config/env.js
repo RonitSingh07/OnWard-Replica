@@ -28,6 +28,9 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
   // Tried in order when the main model is overloaded, rate limited or slow.
   GEMINI_FALLBACK_MODELS: z.string().default('gemini-3.7-flash,gemini-3.5-flash-lite'),
+  // Students' work is kept in MongoDB when this is set, otherwise in files (which a free host wipes on restart).
+  MONGODB_URI: z.string().trim().default(''),
+  MONGODB_DATABASE: z.string().trim().min(1).default('onward'),
   RECORD_SECRET: z.string().min(16, 'RECORD_SECRET must be at least 16 characters.').default('local-development-secret-only'),
   TEST_RUN_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(20),
   DATA_DIRECTORY: z.string().default(path.join(serverRoot, '.data')),
@@ -64,6 +67,7 @@ export const config = Object.freeze({
       .filter(Boolean),
     enabled: env.GEMINI_API_KEY.trim().length > 0,
   }),
+  mongo: Object.freeze({ uri: env.MONGODB_URI, database: env.MONGODB_DATABASE }),
   recordSecret: env.RECORD_SECRET,
   testRunTimeoutMs: env.TEST_RUN_TIMEOUT_SECONDS * 1000,
   paths: Object.freeze({

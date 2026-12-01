@@ -20,8 +20,9 @@ route → middleware (validation, rate limit) → controller → service → sto
 - **Controllers** read validated input from `req.valid`, call a service and shape the JSON response.
   They contain no business rules.
 - **Services** hold all business logic. AI roles live in `services/ai/`.
-- **Store** persists sessions and records as JSON files. It exposes `get` and `save` only, so it can be
-  replaced by a database adapter without changing the services.
+- **Store** keeps sessions, records, accounts and changed files in MongoDB when `MONGODB_URI` is set, otherwise in
+  JSON files. Requests load what they need first, and a reply waits until its changes are stored. The folder a
+  student edits is only a working copy: it is rebuilt from the original project plus the stored changes.
 
 Every error response has the same shape:
 

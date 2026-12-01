@@ -8,7 +8,8 @@ import { isEnabled } from '../services/auth/providers.js';
 
 const FLOW_MS = 10 * 60 * 1000;
 
-export function getMe(req, res) {
+export async function getMe(req, res) {
+  if (req.user) await accounts.loadTickets(req.user.id);
   res.json({
     user: req.user ? accounts.toPublicUser(req.user) : null,
     history: req.user ? accounts.getHistory(req.user.id) : [],
@@ -43,7 +44,7 @@ export async function callback(req, res) {
 
   try {
     const profile = await oauth.fetchProfile(provider, req.query.code, flow.verifier);
-    const user = accounts.saveUser(provider.id, profile);
+    const user = await accounts.saveUser(provider.id, profile);
     accounts.endLogin(readCookie(req, loginCookieName));
     setCookie(res, loginCookieName, accounts.createLogin(user.id), accounts.LOGIN_DAYS * 24 * 60 * 60 * 1000);
     res.redirect(backTo(flow.returnTo, 'done'));

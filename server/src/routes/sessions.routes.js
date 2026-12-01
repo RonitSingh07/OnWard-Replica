@@ -22,6 +22,8 @@ sessionsRouter.get('/:sessionId', controller.getSession);
 sessionsRouter.post('/:sessionId/manager/messages', aiLimiter, validate('body', chatMessageBody), controller.sendManagerMessage);
 sessionsRouter.post('/:sessionId/workspace', controller.startWork);
 
+sessionsRouter.delete('/:sessionId/workspace', controller.resetWork);
+
 sessionsRouter.get('/:sessionId/files', controller.listFiles);
 sessionsRouter.get('/:sessionId/files/content', validate('query', filePathQuery), controller.readFile);
 sessionsRouter.put('/:sessionId/files/content', validate('body', saveFileBody), controller.saveFile);

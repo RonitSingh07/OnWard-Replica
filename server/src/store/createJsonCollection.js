@@ -1,8 +1,8 @@
 /**
  * A tiny persistent collection backed by a JSON file.
  * It is intentionally simple: the whole collection lives in memory and is
- * written to disk (atomically) after every change. Swap this module for a
- * database adapter without touching the services.
+ * written to disk (atomically) after every change. Used when no database is set;
+ * createMongoCollection.js offers the same methods.
  */
 
 import fs from 'node:fs';
@@ -34,6 +34,11 @@ export function createJsonCollection(filePath) {
     delete(id) {
       if (records.delete(id)) persist();
     },
+    // Everything is already in memory and on disk, so there is nothing to load or wait for.
+    async load() {},
+    async loadOnce() {},
+    async loadWhere() {},
+    async flush() {},
   };
 }
 

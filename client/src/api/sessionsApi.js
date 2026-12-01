@@ -11,7 +11,11 @@ export const sessionsApi = {
   listFiles: (sessionId) => request('GET', `${sessionPath(sessionId)}/files`),
   readFile: (sessionId, path) =>
     request('GET', `${sessionPath(sessionId)}/files/content?path=${encodeURIComponent(path)}`),
-  saveFile: (sessionId, path, content) => request('PUT', `${sessionPath(sessionId)}/files/content`, { path, content }),
+  /** With `baseHash`, the server refuses (409 FILE_CHANGED_ELSEWHERE) to overwrite a newer version of the file. */
+  saveFile: (sessionId, path, content, baseHash) =>
+    request('PUT', `${sessionPath(sessionId)}/files/content`, { path, content, baseHash }),
+  /** Back to the original code. Chats, hints and test runs stay. */
+  resetWork: (sessionId) => request('DELETE', `${sessionPath(sessionId)}/workspace`),
 
   runTests: (sessionId) => request('POST', `${sessionPath(sessionId)}/test-runs`),
   askTeammate: (sessionId, { teammate, message, filePath, requestHint }) =>

@@ -30,6 +30,8 @@ export const filePathQuery = z.object({
 export const saveFileBody = z.object({
   path: filePath,
   content: z.string(),
+  /** The content the edit started from. Without it the file is written as it is. */
+  baseHash: z.string().regex(/^[0-9a-f]{16}$/).optional(),
 });
 
 /** A signed record copy kept by the browser or a shared link. The signature check decides if it is real. */

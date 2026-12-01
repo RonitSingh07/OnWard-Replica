@@ -6,6 +6,7 @@ import PageState from '../../components/ui/PageState.jsx';
 import { useSession } from '../../hooks/useSession.js';
 import { pathForSession } from '../../lib/sessionRoutes.js';
 import BottomPanel from './components/BottomPanel.jsx';
+import ConflictBanner from './components/ConflictBanner.jsx';
 import EditorArea from './components/EditorArea.jsx';
 import LeftPanel, { ActivityBar } from './components/LeftPanel.jsx';
 import ManagerChat from './components/ManagerChat.jsx';
@@ -226,6 +227,13 @@ function Codespace({ session, onSessionChange }) {
     setTestSource('From the review');
   }
 
+  async function resetCode() {
+    const next = await files.resetFiles();
+    onSessionChange(next);
+    setTestResult(null);
+    setTestSource(null);
+  }
+
   async function finish() {
     await files.saveAll();
     const { session: submitted } = await sessionsApi.submit(session.id);
@@ -244,13 +252,19 @@ function Codespace({ session, onSessionChange }) {
           ? { label: 'Checks passing', tone: 'ok' }
           : { label: 'Checks failing', tone: 'bad' };
 
-  const saveStatus = files.saving
+  const saveStatus = files.conflict
+    ? { label: 'Changed elsewhere', tone: 'bad' }
+    : files.saving
     ? { label: 'Saving…', tone: 'busy' }
     : files.error
       ? { label: 'Save failed', tone: 'bad' }
       : files.dirtyCount
         ? { label: 'Unsaved changes', tone: 'neutral' }
-        : { label: 'All changes saved', tone: 'ok' };
+        : {
+            label: session.owned ? 'Saved to your account' : 'All changes saved',
+            detail: session.owned ? 'Continue this ticket from My tasks, on any device' : undefined,
+            tone: 'ok',
+          };
 
   const panelCounts = {
     tests: testResult && {
@@ -280,6 +294,10 @@ function Codespace({ session, onSessionChange }) {
         <p role="alert" className="shrink-0 border-b border-line bg-bad-soft px-4 py-2 font-ui text-sm text-ink-2">
           {files.error.message}
         </p>
+      )}
+
+      {files.conflict && (
+        <ConflictBanner conflict={files.conflict} busy={files.saving} onResolve={files.resolveConflict} />
       )}
 
       <div className="relative flex min-h-0 flex-1">
@@ -317,6 +335,8 @@ function Codespace({ session, onSessionChange }) {
                 onOpenFile={openFileFromPanel}
                 onAskManager={() => setLeftView('manager')}
                 onOpenReview={() => setShownReview(lastReview)}
+                changedCount={changed.size}
+                onReset={resetCode}
               />
             }
             manager={<ManagerChat session={session} onSessionChange={onSessionChange} />}

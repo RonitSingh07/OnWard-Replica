@@ -115,7 +115,7 @@ for test runs, which serverless hosts cannot):
    e.g. `https://onward-api.onrender.com`. Vercel reads [`client/vercel.json`](client/vercel.json).
 
 On Render's free plan the server sleeps when idle and its disk is temporary, so sessions and records
-reset when it restarts. Attach a persistent disk and point `DATA_DIRECTORY` at it to keep them.
+reset when it restarts. Set `MONGODB_URI` to keep them in MongoDB (check it with `npm run check:db` in `server/`).
 
 ## Project structure
 

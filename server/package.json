@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/index.js",
     "start": "node --env-file-if-exists=.env src/index.js",
+    "check:db": "node --env-file-if-exists=.env scripts/checkDatabase.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
   "engines": {
@@ -19,6 +20,7 @@
     "diff": "^9.0.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
+    "mongodb": "^7.9.1",
     "openai": "^7.63.0",
     "zod": "^4.6.7"
   }

@@ -1,4 +1,5 @@
-import { ClipboardCheck, MessagesSquare } from 'lucide-react';
+import { ClipboardCheck, MessagesSquare, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
 import { DIFFICULTY_LABELS } from '../../../lib/constants.js';
 import FileIcon from './FileIcon.jsx';
 
@@ -10,7 +11,15 @@ const SUBMISSION_STEPS = [
 ];
 
 /** The assigned ticket, always one click away, with a route back to the manager. */
-export default function TaskPanel({ ticket, lastReview, onOpenFile, onAskManager, onOpenReview }) {
+export default function TaskPanel({
+  ticket,
+  lastReview,
+  onOpenFile,
+  onAskManager,
+  onOpenReview,
+  changedCount,
+  onReset,
+}) {
   return (
     <div className="space-y-5 px-4 pb-6 pt-3 font-ui text-[13.5px] leading-relaxed text-ink-2">
       <header>
@@ -98,6 +107,67 @@ export default function TaskPanel({ ticket, lastReview, onOpenFile, onAskManager
             </span>
           </button>
         )}
+        {changedCount > 0 && <ResetCode count={changedCount} onReset={onReset} />}
+      </div>
+    </div>
+  );
+}
+
+/** Asks first: the changes themselves cannot be brought back. */
+function ResetCode({ count, onReset }) {
+  const [state, setState] = useState('idle');
+  const [message, setMessage] = useState(null);
+
+  async function reset() {
+    setState('busy');
+    setMessage(null);
+    try {
+      await onReset();
+      setState('idle');
+    } catch (error) {
+      setMessage(error.message);
+      setState('asking');
+    }
+  }
+
+  if (state === 'idle') {
+    return (
+      <button
+        type="button"
+        onClick={() => setState('asking')}
+        className="flex items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <RotateCcw className="size-3.5" aria-hidden /> Reset to the original code
+      </button>
+    );
+  }
+  return (
+    <div className="rounded-lg border border-line bg-paper-2 p-3" role="group" aria-label="Reset to the original code">
+      <p>
+        This removes your changes in {count} {count === 1 ? 'file' : 'files'}. Chats, hints and test runs stay.
+      </p>
+      {message && (
+        <p role="alert" className="mt-1 text-bad">
+          {message}
+        </p>
+      )}
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          disabled={state === 'busy'}
+          onClick={reset}
+          className="h-8 rounded-md bg-ink px-3 text-[13px] font-medium text-paper-2 hover:bg-ink-2 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        >
+          {state === 'busy' ? 'Resetting…' : 'Remove my changes'}
+        </button>
+        <button
+          type="button"
+          disabled={state === 'busy'}
+          onClick={() => setState('idle')}
+          className="h-8 rounded-md border border-line px-3 text-[13px] hover:border-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          Cancel
+        </button>
       </div>
     </div>
   );

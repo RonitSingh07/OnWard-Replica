@@ -13,6 +13,8 @@ import { suggestedQuestions } from './ai/questionBank.js';
 import * as teammate from './ai/teammate.service.js';
 import * as workspace from './workspace.service.js';
 
+const BREAK_MS = 10 * 60 * 1000;
+
 export const SESSION_STATUS = Object.freeze({
   BRIEFING: 'briefing',
   IN_PROGRESS: 'in_progress',
@@ -21,7 +23,7 @@ export const SESSION_STATUS = Object.freeze({
 
 /** A signed-in student's ticket carries their account and its name; a guest's carries the name they typed. */
 export async function createSession({ studentName, difficulty, roleId }, user = null) {
-  const { simulationId, issue } = issueCatalog.pickTicket(roleId, difficulty);
+  const { simulationId, issue } = issueCatalog.pickTicket(roleId, difficulty, user ? ticketsSeenBy(user.id) : undefined);
   const simulationName = issueCatalog.getSimulationName(simulationId);
   const ticket = await manager.writeTicket({ simulationName, publicIssue: issueCatalog.toPublicIssue(issue) });
 
@@ -42,6 +44,8 @@ export async function createSession({ studentName, difficulty, roleId }, user = 
     testRuns: [],
     result: null,
     createdAt: new Date().toISOString(),
+    lastActiveAt: new Date().toISOString(),
+    activeMs: 0,
     startedAt: null,
     submittedAt: null,
   });
@@ -56,7 +60,45 @@ export function getSession(sessionId) {
 }
 
 export function saveSession(session) {
-  return sessionsCollection.save(session);
+  return sessionsCollection.save({ ...session, ...activity(session) });
+}
+
+/**
+ * Applies a change to the newest copy. Used after waiting for a reply or a test run, when the student
+ * may have saved, or submitted, in the meantime.
+ */
+export function updateSession(sessionId, change) {
+  const session = getSession(sessionId);
+  change(session);
+  return saveSession(session);
+}
+
+/** Notes that the student is working on this ticket now. */
+export function touchSession(sessionId) {
+  return saveSession(getSession(sessionId));
+}
+
+/** Time spent is the time between actions, without the breaks, so a ticket picked up days later is not "days" long. */
+function activity(session, now = Date.now()) {
+  const gap = now - new Date(session.lastActiveAt ?? session.startedAt ?? session.createdAt).getTime();
+  return {
+    lastActiveAt: new Date(now).toISOString(),
+    activeMs: (session.activeMs ?? 0) + (gap <= BREAK_MS ? Math.max(0, gap) : 0),
+  };
+}
+
+/** Tickets from before time was counted fall back to start-to-finish. */
+export function minutesSpent(session) {
+  const ms = session.activeMs ?? new Date(session.submittedAt ?? Date.now()) - new Date(session.startedAt);
+  return Math.max(1, Math.round(ms / 60_000));
+}
+
+function ticketsSeenBy(userId) {
+  return new Set(
+    sessionsCollection
+      .filter((session) => session.ownerId === userId)
+      .map((session) => `${session.simulationId}:${session.issueId}`),
+  );
 }
 
 export function assertStatus(session, expectedStatus) {
@@ -79,20 +121,29 @@ export async function askManager(sessionId, message) {
     history: session.managerMessages,
     message,
   });
-  session.managerMessages.push(chatMessage('student', message), {
-    ...chatMessage('manager', reply.text),
-    generatedBy: reply.generatedBy,
+  return updateSession(sessionId, (latest) => {
+    latest.managerMessages.push(chatMessage('student', message), {
+      ...chatMessage('manager', reply.text),
+      generatedBy: reply.generatedBy,
+    });
   });
-  return saveSession(session);
 }
 
 export function startWork(sessionId) {
   const session = getSession(sessionId);
   assertStatus(session, SESSION_STATUS.BRIEFING);
 
-  workspace.createWorkspace(session.id, session.simulationId);
+  workspace.createWorkspace(session);
   session.status = SESSION_STATUS.IN_PROGRESS;
   session.startedAt = new Date().toISOString();
+  return saveSession(session);
+}
+
+/** Back to the original code. Hints, chats and earlier test runs stay, so a reset cannot raise the score. */
+export function resetWork(sessionId) {
+  const session = getSession(sessionId);
+  assertStatus(session, SESSION_STATUS.IN_PROGRESS);
+  workspace.resetWorkspace(session);
   return saveSession(session);
 }
 
@@ -100,8 +151,13 @@ export async function askTeammate(sessionId, { teammate: teammateId, message, fi
   const session = getSession(sessionId);
   assertStatus(session, SESSION_STATUS.IN_PROGRESS);
 
+  // Read first: a file that does not exist must not cost a hint.
+  const fileContent = filePath ? workspace.readFile(session.id, filePath) : null;
+
+  // Counted before the reply, so submitting while it is being written does not make the hint free.
   if (requestHint) {
     session.hintLevel = Math.min(session.hintLevel + 1, issueCatalog.MAX_HINT_LEVEL);
+    saveSession(session);
   }
 
   const issue = issueCatalog.getIssue(session.simulationId, session.issueId);
@@ -121,19 +177,20 @@ export async function askTeammate(sessionId, { teammate: teammateId, message, fi
     hintLevel: session.hintLevel,
     hint: issueCatalog.getHint(issue, session.hintLevel),
     filePath,
-    fileContent: filePath ? workspace.readFile(session.id, filePath) : null,
+    fileContent,
   });
 
-  session.teammateMessages.push(
-    { ...chatMessage('student', studentMessage), teammate: teammateId },
-    {
-      ...chatMessage('teammate', reply.text),
-      teammate: teammateId,
-      hintLevel: session.hintLevel,
-      generatedBy: reply.generatedBy,
-    },
-  );
-  return saveSession(session);
+  return updateSession(sessionId, (latest) => {
+    latest.teammateMessages.push(
+      { ...chatMessage('student', studentMessage), teammate: teammateId },
+      {
+        ...chatMessage('teammate', reply.text),
+        teammate: teammateId,
+        hintLevel: session.hintLevel,
+        generatedBy: reply.generatedBy,
+      },
+    );
+  });
 }
 
 /** The session as the client may see it. */
@@ -142,6 +199,7 @@ export function toPublicSession(session) {
   return {
     ...visible,
     owned: ownerId !== null,
+    workspace: workspace.getWorkspaceSummary(session),
     reviews: reviews.map(toPublicReview),
     maxHintLevel: issueCatalog.MAX_HINT_LEVEL,
     suggestions: suggestedQuestions(),

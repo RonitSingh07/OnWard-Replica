@@ -41,5 +41,4 @@ This is a hackathon prototype. Before production use:
 - Run test processes in containers (or Node's permission model) with no network and a read-only file
   system outside the run directory.
 - Add authentication so sessions belong to verified users.
-- Move storage from JSON files to a database.
 - Rotate `RECORD_SECRET` with key IDs so old records stay verifiable.

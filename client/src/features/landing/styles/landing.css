@@ -2604,7 +2604,7 @@ button.rcard:focus-visible {
 }
 @media (max-width: 23rem) {
   /* The narrowest phones show the mark alone while there is a ticket to continue. */
-  .nav__bar:has(.nav__ticket) .wordmark {
+  .nav__bar:has(.nav__ticket, .nav__tasks) .wordmark {
     gap: 0;
     font-size: 0;
   }

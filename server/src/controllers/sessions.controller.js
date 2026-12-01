@@ -6,11 +6,13 @@
 import * as issueCatalog from '../services/issueCatalog.service.js';
 import * as sessionService from '../services/session.service.js';
 import * as submissionService from '../services/submission.service.js';
+import { loadTickets } from '../services/auth/account.service.js';
 import * as workspace from '../services/workspace.service.js';
 
 const { SESSION_STATUS } = sessionService;
 
 export async function createSession(req, res) {
+  if (req.user) await loadTickets(req.user.id);
   const session = await sessionService.createSession(req.valid.body, req.user);
   res.status(201).json({ session: sessionService.toPublicSession(session) });
 }
@@ -30,6 +32,11 @@ export function startWork(req, res) {
   res.status(201).json({ session: sessionService.toPublicSession(session) });
 }
 
+export function resetWork(req, res) {
+  const session = sessionService.resetWork(req.params.sessionId);
+  res.json({ session: sessionService.toPublicSession(session) });
+}
+
 export function listFiles(req, res) {
   const session = requireInProgress(req.params.sessionId);
   res.json({ files: workspace.listFiles(session.id) });
@@ -38,14 +45,16 @@ export function listFiles(req, res) {
 export function readFile(req, res) {
   const session = requireInProgress(req.params.sessionId);
   const { path } = req.valid.query;
-  res.json({ path, content: workspace.readFile(session.id, path) });
+  const content = workspace.readFile(session.id, path);
+  res.json({ path, content, hash: workspace.hashContent(content) });
 }
 
 export function saveFile(req, res) {
   const session = requireInProgress(req.params.sessionId);
-  const { path, content } = req.valid.body;
-  workspace.writeFile(session.id, path, content);
-  res.json({ path, savedAt: new Date().toISOString() });
+  const { path, content, baseHash } = req.valid.body;
+  const saved = workspace.writeFile(session, path, content, baseHash);
+  sessionService.touchSession(session.id);
+  res.json({ ...saved, savedAt: new Date().toISOString() });
 }
 
 export async function runTests(req, res) {

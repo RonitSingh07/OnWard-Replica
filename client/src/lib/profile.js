@@ -75,6 +75,8 @@ export function addToHistory(session) {
     score,
     resolved: testResult.allPassed,
     hintsUsed: session.hintLevel,
+    testRuns: session.testRuns?.length,
+    minutes: session.activeMs ? Math.max(1, Math.round(session.activeMs / 60_000)) : undefined,
     submittedAt: session.submittedAt ?? new Date().toISOString(),
   };
   write(key, newestFirst([entry, ...history]));
@@ -123,6 +125,60 @@ export function summarise(history) {
     ...streaks(days),
     days,
   };
+}
+
+const average = (values) => (values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0);
+
+/** Average score and how many were resolved, per value of `key` ("difficulty" or "roleId"). */
+export function groupScores(history, key, order) {
+  return order
+    .map((id) => {
+      const entries = history.filter((entry) => entry[key] === id);
+      return {
+        id,
+        tickets: entries.length,
+        resolved: entries.filter((entry) => entry.resolved).length,
+        average: average(entries.map((entry) => entry.score.total)),
+      };
+    })
+    .filter((group) => group.tickets > 0);
+}
+
+/** The average of each part of the score, as a share of the most it can be. */
+export function skillAverages(history, parts) {
+  return parts.map(({ key, label, max }) => ({
+    id: key,
+    label,
+    percent: average(history.map((entry) => ((entry.score[key] ?? 0) / max) * 100)),
+  }));
+}
+
+/** Average score per week (Monday) or month that has tickets, oldest first. */
+export function scoresByPeriod(history, period) {
+  const groups = new Map();
+  for (const entry of history) {
+    const date = new Date(entry.submittedAt);
+    const start =
+      period === 'month'
+        ? new Date(date.getFullYear(), date.getMonth(), 1)
+        : new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7));
+    const key = dayKey(start);
+    groups.set(key, { start, entries: [...(groups.get(key)?.entries ?? []), entry] });
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, { start, entries }]) => ({
+      key,
+      start,
+      tickets: entries.length,
+      average: average(entries.map((entry) => entry.score.total)),
+    }));
+}
+
+/** Time is only known for tickets finished since it is measured. */
+export function practiceMinutes(history) {
+  const timed = history.filter((entry) => entry.minutes);
+  return { minutes: timed.reduce((sum, entry) => sum + entry.minutes, 0), tickets: timed.length };
 }
 
 /** Number of submitted tickets per local day, keyed "YYYY-MM-DD". */
