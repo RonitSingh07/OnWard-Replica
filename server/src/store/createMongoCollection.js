@@ -115,6 +115,11 @@ export function createMongoCollection(getCollection, { name, expiresAt }) {
       for (const document of documents) {
         if (!pending.has(document._id) && revision(document._id) === (before.get(document._id) ?? 0)) remember(document);
       }
+      // What was removed from the database is forgotten here too.
+      const stored = new Set(documents.map((document) => document._id));
+      for (const id of [...records.keys()]) {
+        if (!stored.has(id) && !pending.has(id) && revision(id) === (before.get(id) ?? 0)) records.delete(id);
+      }
     },
     /** Resolves when every queued write is in MongoDB; rejects after `timeoutMs`. Writes keep being retried. */
     flush(timeoutMs) {
