@@ -5,12 +5,11 @@
  */
 
 import { chatReplySchema } from '../../schemas/ai.schemas.js';
+import { fileExcerpt } from './fileExcerpt.js';
 import { describeTicket } from './manager.service.js';
 import { generateStructured } from './llm.js';
 import { teammateAnswer } from './questionBank.js';
 import { formatConversation, renderPrompt } from './promptLoader.js';
-
-const MAX_FILE_CHARACTERS = 6000;
 
 export const TEAMMATES = Object.freeze({
   alex: {
@@ -63,7 +62,9 @@ export async function reply({ teammateId, roleId, ticket, context, guide, histor
       hintLevel: String(hintLevel),
       hint: hint ?? '(no hint unlocked yet: ask guiding questions only)',
       filePath: filePath ?? 'none',
-      fileContent: fileContent ? fileContent.slice(0, MAX_FILE_CHARACTERS) : '(no file shared)',
+      fileContent: fileContent
+        ? fileExcerpt(fileContent, [[message, 3], [hint, 2], [`${ticket.title}\n${ticket.summary}\n${ticket.acceptanceCriteria.join('\n')}`, 1]])
+        : '(no file shared)',
       conversation: formatConversation(history, { student: 'Developer', teammate: teammate.name }),
       message,
     }),
