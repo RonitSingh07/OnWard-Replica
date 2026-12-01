@@ -7,6 +7,7 @@ import { aliasedType, bareDescription, formatSubject, isExempt, parseMessage, PR
 import { suggest } from './suggest.js';
 import { showAnalysis } from './view.js';
 import { review } from './review.js';
+import { approve, isOurs } from '../editor.js';
 
 const skip = () => process.env.WHACK_SKIP === '1';
 
@@ -64,7 +65,8 @@ export async function prepareMessage([file, source = '']) {
     const answer = review(terminal, result);
     terminal.close();
     const code = finish(answer, file, current, false);
-    if (code === 0) say(dim('  Your editor opens next for a last look. Save to commit, or clear the message to cancel.'));
+    if (code === 0 && isOurs(root)) approve(root, answer.message);
+    else if (code === 0) say(dim('  Your editor opens next for a last look. Save to commit, or clear the message to cancel.'));
     return code;
   }
   if (editorOpens || source === '') {

@@ -59,7 +59,7 @@ The action uses the first of these it finds: the `problem-statement` input, the 
 
 - The rules read common languages and frameworks. Unusual ones fall back to file names and sizes.
 - One file holding two kinds of change cannot be split automatically; use `git add -p`.
-- After you approve in the terminal, plain `git commit` still opens your editor for a last look.
+- A `GIT_EDITOR` variable, or an editor set for one repository, still opens after you approve in the terminal.
 - The labelled commits in `tests/eval` were written alongside the rules, so they guard against regressions and are not an independent accuracy score.
 - Windows has not been tested.
 
@@ -94,12 +94,13 @@ npm install -g .
 ```
 <!-- whack:end installation -->
 
-<!-- whack:begin commands 806b4888 -->
+<!-- whack:begin commands e5afe28f -->
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `whack init` | Turn on the commit hooks in this repository |
+| `whack init --private` | The same, kept inside .git so no project file changes |
 | `whack uninstall` | Turn them off |
 | `whack suggest [--json]` | Show what the staged changes look like |
 | `whack split` | Commit mixed changes separately |
@@ -120,7 +121,7 @@ npm install -g .
 | `github-token` | Token used to open pull requests. | ${{ github.token }} |
 <!-- whack:end integrations -->
 
-<!-- whack:begin environment 30cef0cf -->
+<!-- whack:begin environment 6a2b70fe -->
 ## Environment variables
 
 | Variable | Purpose | Found in |
@@ -131,6 +132,8 @@ npm install -g .
 | `OPENAI_MODEL` |   | [src/ai.js](src/ai.js) |
 | `WHACK_SKIP` |   | [src/commit/hooks.js](src/commit/hooks.js) |
 | `GIT_EDITOR` |   | [src/commit/hooks.js](src/commit/hooks.js) |
+| `VISUAL` |   | [src/editor.js](src/editor.js) |
+| `EDITOR` |   | [src/editor.js](src/editor.js) |
 | `NO_COLOR` |   | [src/terminal.js](src/terminal.js) |
 | `WHACK_NO_PROMPT` |   | [src/terminal.js](src/terminal.js) |
 <!-- whack:end environment -->

@@ -6,6 +6,7 @@ const [command, ...args] = process.argv.slice(2);
 const HELP = `${bold('whack')}: wHACKiest commits and READMEs
 
   whack init              turn on the commit hooks in this repository
+  whack init --private    the same, kept inside .git so no project file changes
   whack uninstall         turn them off
   whack suggest [--json]  show what the staged changes look like
   whack split             commit mixed changes separately
@@ -26,7 +27,8 @@ async function main() {
       return 0;
     }
   }
-  if (command === 'init') return (await import('../src/install.js')).init();
+  if (command === 'editor') return (await import('../src/editor.js')).edit(args);
+  if (command === 'init') return (await import('../src/install.js')).init(args);
   if (command === 'uninstall') return (await import('../src/install.js')).uninstall();
   if (command === 'split') return (await import('../src/commit/hooks.js')).split();
   if (command === 'suggest') {

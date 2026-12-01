@@ -100,6 +100,36 @@ test('a teammate running the installed copy keeps it', () => {
   assert.ok(fs.existsSync(path.join(r.dir, '.whack/tool/bin/whack.js')));
 });
 
+test('a private install changes no project file and can be removed', () => {
+  const r = repo({ 'a.js': 'export const a = 1;\n' });
+  assert.equal(r.whack(['init', '--private']).status, 0);
+  assert.equal(r.git('status', '--porcelain'), '');
+  stage(r, feature);
+  assert.equal(r.run('git', ['commit', '-m', 'bad']).status, 1);
+  assert.equal(r.run('git', ['whack', 'init', '--private']).status, 0);
+  assert.equal(r.run('git', ['commit', '-m', 'bad']).status, 1);
+  assert.equal(r.whack(['uninstall']).status, 0);
+  assert.equal(r.run('git', ['commit', '-m', 'bad']).status, 0);
+});
+
+test('terminal: an approved message skips the editor, and anything else opens it', { skip: !python }, () => {
+  for (const mode of [['init'], ['init', '--private']]) {
+    const r = repo({ 'a.js': 'export const a = 1;\n' });
+    r.whack(mode);
+    r.git('add', '-A');
+    r.git('commit', '-q', '--allow-empty', '--no-verify', '-m', 'blueprint: start');
+    r.write({ '.git/ed.sh': 'echo OPENED >> .git/opened\n' });
+    const env = { EDITOR: 'sh .git/ed.sh' };
+    stage(r, feature);
+    const done = r.run('python3', [PTY, '[""]', 'git', 'commit'], { WHACK_NO_PROMPT: '', ...env });
+    assert.equal(done.status, 0, done.stdout);
+    assert.equal(r.git('log', '-1', '--format=%s'), 'whack: add coupon');
+    assert.ok(!fs.existsSync(path.join(r.dir, '.git/opened')), 'editor should stay closed');
+    assert.equal(r.run('git', ['commit', '--amend'], env).status, 0);
+    assert.ok(fs.existsSync(path.join(r.dir, '.git/opened')), 'amend should open the editor');
+  }
+});
+
 test('uninstall restores plain git', () => {
   const r = project();
   r.whack(['uninstall']);
