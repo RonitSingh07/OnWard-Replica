@@ -1,4 +1,4 @@
-import { download, request } from './httpClient.js';
+import { BASE_URL, download, request } from './httpClient.js';
 
 const sessionPath = (sessionId) => `/sessions/${encodeURIComponent(sessionId)}`;
 
@@ -19,6 +19,11 @@ export const sessionsApi = {
 
   /** The ticket as a .zip for VS Code. */
   downloadCopy: (sessionId) => download(`${sessionPath(sessionId)}/local-copy`),
+  /** A short-lived address from which VS Code can open the ticket: { address, name }. */
+  async createCopyLink(sessionId) {
+    const { token, name } = await request('POST', `${sessionPath(sessionId)}/local-copy/link`);
+    return { name, address: new URL(`${BASE_URL}/git/${token}/${name}`, window.location.origin).href };
+  },
   /** Which copy belongs to this ticket, and the hash of every file now. */
   copyState: (sessionId, download) => request('GET', `${sessionPath(sessionId)}/local-copy/state?download=${encodeURIComponent(download)}`),
   /** All files or none: `baseHash` is the version each one replaces ('' for a new file). */

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as controller from '../controllers/sessions.controller.js';
 import { requireSessionAccess } from '../middleware/account.js';
-import { aiLimiter, sessionLimiter, testRunLimiter } from '../middleware/rateLimiters.js';
+import { aiLimiter, copyLimiter, sessionLimiter, testRunLimiter } from '../middleware/rateLimiters.js';
 import { validate } from '../middleware/validate.js';
 import {
   chatMessageBody,
@@ -29,6 +29,7 @@ sessionsRouter.delete('/:sessionId/workspace', controller.resetWork);
 sessionsRouter.get('/:sessionId/files', controller.listFiles);
 sessionsRouter.get('/:sessionId/files/content', validate('query', filePathQuery), controller.readFile);
 sessionsRouter.get('/:sessionId/local-copy', controller.downloadCopy);
+sessionsRouter.post('/:sessionId/local-copy/link', copyLimiter, controller.createCopyLink);
 sessionsRouter.get('/:sessionId/local-copy/state', validate('query', copyQuery), controller.readCopyState);
 sessionsRouter.post('/:sessionId/local-copy', validate('body', importBody), controller.importCopy);
 sessionsRouter.put('/:sessionId/files/content', validate('body', saveFileBody), controller.saveFile);

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getHealth } from '../controllers/health.controller.js';
+import * as git from '../controllers/git.controller.js';
 import { listSimulations } from '../controllers/simulations.controller.js';
 import * as discovery from '../controllers/discovery.controller.js';
 import { listTasks } from '../controllers/tasks.controller.js';
@@ -16,6 +17,9 @@ export const apiRouter = Router();
 
 apiRouter.get('/health', getHealth);
 apiRouter.get('/simulations', listSimulations);
+// Opened by git, which has no account: the link itself is the permission.
+apiRouter.get('/git/:token/:name/info/refs', git.advertise);
+apiRouter.post('/git/:token/:name/git-upload-pack', git.sendPack);
 apiRouter.use(durable);
 // Everything below may act for a signed-in student.
 apiRouter.use(attachUser);

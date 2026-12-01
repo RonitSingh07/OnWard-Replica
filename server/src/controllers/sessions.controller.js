@@ -6,7 +6,7 @@
 import * as sessionService from '../services/session.service.js';
 import * as submissionService from '../services/submission.service.js';
 import { loadTickets } from '../services/auth/account.service.js';
-import { buildLocalCopy, copyId } from '../services/localCopy.service.js';
+import { buildLocalCopy, copyId, createLink } from '../services/localCopy.service.js';
 import * as workspace from '../services/workspace.service.js';
 
 const { SESSION_STATUS } = sessionService;
@@ -61,6 +61,10 @@ export function downloadCopy(req, res) {
   const { name, zip } = buildLocalCopy(requireInProgress(req.params.sessionId));
   res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
   res.send(Buffer.from(zip));
+}
+
+export function createCopyLink(req, res) {
+  res.status(201).json(createLink(requireInProgress(req.params.sessionId)));
 }
 
 export function readCopyState(req, res) {

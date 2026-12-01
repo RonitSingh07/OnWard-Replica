@@ -2,11 +2,14 @@
 
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { strFromU8, unzipSync } from 'fflate';
 
+const execFileAsync = promisify(execFile);
 const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'onward-copy-test-'));
 Object.assign(process.env, { NODE_ENV: 'test', DATA_DIRECTORY: dataDirectory, MONGODB_URI: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '' });
 const { createApp } = await import('../src/app.js');
@@ -161,4 +164,33 @@ test('resetting the code also forgets what was imported', async () => {
   await call('DELETE', `${at}/workspace`);
   assert.equal(workspacesCollection.get(id).imports.length, 0);
   assert.deepEqual((await compareWith(at, copy.files)).changes.map((change) => change.kind), ['changed']);
+});
+
+test('VS Code can clone the project from a link, and the clone can be imported', async () => {
+  const { at, file } = await begin();
+  const link = (await call('POST', `${at}/local-copy/link`)).body;
+  const address = `${baseUrl}/git/${link.token}/${link.name}`;
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'onward-clone-'));
+  const git = (...args) => execFileAsync('git', ['-c', 'core.autocrlf=false', ...args], { env: { PATH: process.env.PATH, HOME: target, GIT_CONFIG_NOSYSTEM: '1' } });
+  await git('clone', '-q', address, `${target}/copy`);
+  await git('-C', `${target}/copy`, 'fsck', '--strict');
+  assert.equal((await git('-C', `${target}/copy`, 'status', '--porcelain')).stdout, '');
+
+  const zip = await download(at);
+  const files = Object.fromEntries(
+    fs.readdirSync(`${target}/copy`, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name)).map((name) => [path.relative(`${target}/copy`, name), name]).filter(([name]) => !name.startsWith('.git/')).map(([name, full]) => [name, fs.readFileSync(full, 'utf8')]),
+  );
+  assert.deepEqual(Object.keys(files).sort(), Object.keys(zip.files).map((name) => name.slice(zip.root.length + 1)).sort());
+
+  files[file] += '\n// from the clone';
+  const found = await compareWith(at, files);
+  assert.deepEqual(found.changes.map((change) => [change.path, change.kind]), [[file, 'changed']]);
+  assert.equal((await send(at, found)).status, 201);
+
+  await assert.rejects(git('-C', `${target}/copy`, 'push', 'origin', 'HEAD:other'));
+  await assert.rejects(git('clone', '-q', address.replace(link.token, 'x'.repeat(32)), `${target}/other`));
+  // A newer link ends the older one.
+  await call('POST', `${at}/local-copy/link`);
+  await assert.rejects(git('clone', '-q', address, `${target}/third`));
+  fs.rmSync(target, { recursive: true });
 });

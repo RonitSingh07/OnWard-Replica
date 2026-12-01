@@ -1,7 +1,8 @@
-import { ArrowLeft, Check, Download, FileArchive, FolderOpen, Loader2, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, Check, CodeXml, Download, FileArchive, FolderOpen, FolderSync, Loader2, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { sessionsApi } from '../../../api/sessionsApi.js';
-import { ImportError, compare, readFolder, readZip } from '../localCopy.js';
+import { ImportError, compare, readDirectory, readFolder, readZip } from '../localCopy.js';
+import { canRemember, forgetFolder, mayRead, rememberFolder, rememberedFolder } from '../localFolder.js';
 
 const KIND_LABELS = { changed: 'Changed', new: 'New', conflict: 'Changed in both' };
 const SECONDARY =
@@ -10,7 +11,7 @@ const PRIMARY =
   'flex h-9 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-ink hover:bg-accent-strong disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
 
 /**
- * Continue in VS Code: download the ticket, and take over the work done there.
+ * Continue in VS Code: open or download the ticket, and take over the work done there.
  * Nothing is written before the student has seen the list of files and chosen.
  */
 export default function LocalCopyDialog({ sessionId, blocked, saveAll, onImport, onImported, onRunTests, onClose }) {
@@ -18,6 +19,9 @@ export default function LocalCopyDialog({ sessionId, blocked, saveAll, onImport,
   const [phase, setPhase] = useState('start');
   const [downloading, setDownloading] = useState(false);
   const [downloaded, setDownloaded] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const [link, setLink] = useState(null);
+  const [folder, setFolder] = useState(null);
   const [found, setFound] = useState(null);
   const [chosen, setChosen] = useState(() => new Set());
   const [error, setError] = useState(null);
@@ -36,6 +40,62 @@ export default function LocalCopyDialog({ sessionId, blocked, saveAll, onImport,
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [busy, onClose]);
+
+  useEffect(() => {
+    if (!canRemember()) return undefined;
+    let current = true;
+    rememberedFolder(sessionId).then((handle) => current && setFolder(handle ?? null));
+    return () => {
+      current = false;
+    };
+  }, [sessionId]);
+
+  async function openInCode() {
+    setOpening(true);
+    setError(null);
+    try {
+      await saveAll();
+      const { address, name } = await sessionsApi.createCopyLink(sessionId);
+      const href = `vscode://vscode.git/clone?url=${encodeURIComponent(address)}`;
+      setLink({ href, name });
+      window.location.assign(href);
+    } catch (openError) {
+      setError(openError.message);
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  async function chooseFolder() {
+    if (!canRemember()) return folderInput.current.click();
+    try {
+      const handle = await window.showDirectoryPicker({ id: 'onward', mode: 'read' });
+      await readFromFolder(handle);
+    } catch (chooseError) {
+      // Closing the folder window is not a problem.
+      if (chooseError.name !== 'AbortError') folderInput.current?.click();
+    }
+  }
+
+  async function readFromFolder(handle) {
+    const worked = await read(() => readDirectory(handle));
+    if (worked) {
+      setFolder(handle);
+      rememberFolder(sessionId, handle);
+    }
+  }
+
+  async function importAgain() {
+    setError(null);
+    try {
+      if (await mayRead(folder)) return await readFromFolder(folder);
+      setError('The browser was not allowed to read that folder. Try again and allow it, or choose the folder.');
+    } catch {
+      setError('That folder could not be opened. Choose it again.');
+      setFolder(null);
+      forgetFolder(sessionId);
+    }
+  }
 
   async function download() {
     setDownloading(true);
@@ -67,9 +127,11 @@ export default function LocalCopyDialog({ sessionId, blocked, saveAll, onImport,
       setFound(result);
       setChosen(new Set(result.changes.filter((change) => change.kind !== 'conflict').map((change) => change.path)));
       setPhase('review');
+      return true;
     } catch (readError) {
       setError(readError instanceof ImportError || readError.status !== undefined ? readError.message : `Those files could not be read. ${readError.message ?? ''}`);
       setPhase('start');
+      return false;
     }
   }
 
@@ -138,16 +200,31 @@ export default function LocalCopyDialog({ sessionId, blocked, saveAll, onImport,
             <>
               <section aria-labelledby="local-download">
                 <h3 id="local-download" className="font-medium text-ink">
-                  1. Download the project
+                  1. Open the project
                 </h3>
-                <p className="mt-1">Unzip it, then in VS Code choose File, Open Folder. It includes the ticket and your changes so far.</p>
-                <button type="button" data-autofocus disabled={downloading} onClick={download} className={`mt-3 ${PRIMARY}`}>
-                  {downloading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
-                  {downloading ? 'Preparing…' : 'Download .zip'}
-                </button>
+                <p className="mt-1">With the ticket and your changes so far. VS Code asks where to keep it; then choose Open.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" data-autofocus disabled={opening} onClick={openInCode} className={PRIMARY}>
+                    {opening ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <CodeXml className="size-4" aria-hidden />}
+                    {opening ? 'Preparing…' : 'Open in VS Code'}
+                  </button>
+                  <button type="button" disabled={downloading} onClick={download} className={SECONDARY}>
+                    {downloading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
+                    {downloading ? 'Preparing…' : 'Download .zip'}
+                  </button>
+                </div>
+                {link && (
+                  <p role="status" className="mt-2 text-xs text-muted">
+                    Nothing happened?{' '}
+                    <a href={link.href} className="text-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent">
+                      Try once more
+                    </a>
+                    , or download the .zip. VS Code and Git must be installed.
+                  </p>
+                )}
                 {downloaded && (
                   <p role="status" className="mt-2 break-all text-xs text-muted">
-                    Downloaded {downloaded}
+                    Downloaded {downloaded}. Unzip it, then in VS Code choose File, Open Folder.
                   </p>
                 )}
               </section>
@@ -156,10 +233,16 @@ export default function LocalCopyDialog({ sessionId, blocked, saveAll, onImport,
                 <h3 id="local-import" className="font-medium text-ink">
                   2. Import your work
                 </h3>
-                <p className="mt-1">Choose the folder, or a .zip of it. You see every changed file before anything is replaced.</p>
+                <p className="mt-1">No need to commit or push. You see every changed file before anything is replaced.</p>
                 {blocked && <p className="mt-2 text-bad">Choose which version to keep in the editor first.</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="button" disabled={blocked} onClick={() => folderInput.current.click()} className={SECONDARY}>
+                  {folder && (
+                    <button type="button" disabled={blocked} onClick={importAgain} className={`max-w-full ${SECONDARY}`}>
+                      <FolderSync className="size-4 shrink-0" aria-hidden />
+                      <span className="truncate">Import from {folder.name}</span>
+                    </button>
+                  )}
+                  <button type="button" disabled={blocked} onClick={chooseFolder} className={SECONDARY}>
                     <FolderOpen className="size-4" aria-hidden /> Choose folder
                   </button>
                   <button type="button" disabled={blocked} onClick={() => zipInput.current.click()} className={SECONDARY}>

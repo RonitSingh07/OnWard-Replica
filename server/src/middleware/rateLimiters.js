@@ -48,6 +48,13 @@ export const testRunLimiter = studentLimiter({
   message: 'Too many test runs. Please wait a minute.',
 });
 
+/** Each link keeps a whole project in memory for a while. */
+export const copyLimiter = studentLimiter({
+  perStudent: 6,
+  perAddress: 60,
+  message: 'Too many downloads. Please wait a minute.',
+});
+
 /** Starting a ticket has no ticket to count by yet. Guests share this by address; an account has its own. */
 export const sessionLimiter = [
   limiter(20, 'Too many tickets started. Please wait a minute.', { skip: (req) => !req.user }),

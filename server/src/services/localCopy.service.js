@@ -3,30 +3,75 @@
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { strToU8, zipSync } from 'fflate';
+import { zipSync } from 'fflate';
+import { AppError } from '../lib/AppError.js';
+import { packFiles } from '../utils/gitPack.js';
 import * as workspace from './workspace.service.js';
 
 /** Tells a copy of this ticket from a copy of another one. Not the id itself: that opens a guest's ticket. */
 export const copyId = (sessionId) => createHash('sha256').update(`local-copy:${sessionId}`).digest('hex').slice(0, 24);
 
+// Links for VS Code: random, for a short time, and never more than a small server can hold.
+const LINK_MS = 15 * 60_000;
+const MAX_LINKS = 20;
+const MAX_LINK_BYTES = 25 * 1024 * 1024;
+const links = new Map();
+
 /** @returns {{ name: string, zip: Uint8Array }} */
 export function buildLocalCopy(session) {
+  const { name, files } = collect(session);
+  const entries = {};
+  for (const [file, content] of files) entries[`${name}/${file}`] = new Uint8Array(content);
+  return { name: `${name}.zip`, zip: zipSync(entries, { level: 4 }) };
+}
+
+/**
+ * The same project as a git repository that VS Code can open from a link.
+ * Whoever has the link can read the project, so it is random and ends soon.
+ * @returns {{ token: string, name: string }}
+ */
+export function createLink(session) {
+  const { name, files } = collect(session);
+  // Git would look for large files on the project's own server, which this copy does not have.
+  if (files.get('.gitattributes')?.includes('filter=')) files.delete('.gitattributes');
+  const { issueId, title } = session.ticket;
+  const repository = packFiles(files, { message: `${issueId}: ${title}`, author: 'OnWard <onward@localhost>' });
+  if (repository.pack.length > MAX_LINK_BYTES) throw AppError.conflict('This project is too large to open with one click. Download the .zip.', 'COPY_TOO_LARGE');
+  for (const [token, link] of links) if (link.endsAt <= Date.now() || link.sessionId === session.id) links.delete(token);
+  let held = [...links.values()].reduce((sum, link) => sum + link.pack.length, repository.pack.length);
+  for (const [token, link] of links) {
+    if (links.size < MAX_LINKS && held <= MAX_LINK_BYTES) break;
+    links.delete(token);
+    held -= link.pack.length;
+  }
+  const token = randomBytes(24).toString('base64url');
+  links.set(token, { ...repository, sessionId: session.id, endsAt: Date.now() + LINK_MS });
+  return { token, name };
+}
+
+/** @returns {{ commit: string, pack: Buffer } | null} */
+export function openLink(token) {
+  const link = links.get(token);
+  return link && link.endsAt > Date.now() ? link : null;
+}
+
+/** Everything the student takes along. */
+function collect(session) {
   const directory = workspace.getWorkspaceDirectory(session.id);
   const project = session.simulationName.split('/').pop();
   const name = `onward-${session.ticket.issueId}-${project}`.toLowerCase().replaceAll(/[^a-z0-9-]+/g, '-');
-  const entries = {};
+  const files = new Map();
   // Files with Windows line endings keep them; in all others an editor may add some without meaning to.
   const crlf = [];
   for (const file of workspace.listFiles(session.id)) {
     const content = fs.readFileSync(path.join(directory, file));
     if (content.includes('\r\n')) crlf.push(file);
-    entries[`${name}/${file}`] = new Uint8Array(content);
+    files.set(file, content);
   }
-  entries[`${name}/ONWARD-TICKET.md`] = strToU8(describe(session));
-  entries[`${name}/.onward/copy.json`] = strToU8(
-    JSON.stringify({ copy: copyId(session.id), download: randomBytes(8).toString('hex'), issueId: session.ticket.issueId, madeAt: new Date().toISOString(), files: workspace.listHashes(session.id), crlf }),
-  );
-  return { name: `${name}.zip`, zip: zipSync(entries, { level: 4 }) };
+  files.set('ONWARD-TICKET.md', Buffer.from(describe(session)));
+  const note = { copy: copyId(session.id), download: randomBytes(8).toString('hex'), issueId: session.ticket.issueId, madeAt: new Date().toISOString(), files: workspace.listHashes(session.id), crlf };
+  files.set('.onward/copy.json', Buffer.from(JSON.stringify(note)));
+  return { name, files };
 }
 
 function describe({ ticket, source }) {
@@ -54,7 +99,7 @@ The hidden checks are not in this folder. They run on OnWard.
 ## Bringing it back
 
 1. On OnWard, open the ticket and choose VS Code, then Import.
-2. Choose this folder, or a .zip of it. Keep the \`.onward\` folder: OnWard uses it to see what you changed.
+2. Choose this folder, or a .zip of it. You need not commit or push anything. Keep the \`.onward\` folder: OnWard uses it to see what you changed.
 3. Run the tests there and submit.
 
 Deleted and renamed files are not taken over, and neither are node_modules or this file.

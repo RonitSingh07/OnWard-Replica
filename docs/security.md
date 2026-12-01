@@ -36,7 +36,7 @@ anything that resolves outside the session's workspace (for example `../../priva
 
 ## Work done in VS Code
 
-A student may download the ticket as a `.zip` and import changed files. The download contains only what the editor already shows. The note inside it is written on the student's computer, so it decides nothing on the server: the import goes through the same path, type and size checks as a normal save, and the hidden tests run on the server. What happens on the student's computer, including help from other AI tools, cannot be seen, so the independence score covers only help asked for on OnWard.
+A student may download the ticket as a `.zip` and import changed files. The download contains only what the editor already shows. The Open in VS Code link needs no sign-in, because git has none, so it is random, read-only and ends after 15 minutes. The note inside it is written on the student's computer, so it decides nothing on the server: the import goes through the same path, type and size checks as a normal save, and the hidden tests run on the server. What happens on the student's computer, including help from other AI tools, cannot be seen, so the independence score covers only help asked for on OnWard.
 
 ## Known limits and next steps
 

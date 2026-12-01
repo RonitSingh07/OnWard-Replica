@@ -75,6 +75,10 @@ nothing is overwritten and the reply is `409 FILE_CHANGED_ELSEWHERE`.
 
 The workspace as a `.zip` for VS Code or another editor: the project with the student's changes, `ONWARD-TICKET.md`, and a note (`.onward/copy.json`) with a hash of every file. Hidden tests and solutions are not in it.
 
+### `POST /sessions/:sessionId/local-copy/link`
+
+For the Open in VS Code button: `{ "token", "name" }`. VS Code clones `/api/git/:token/:name`, which holds the same files as the `.zip` in one commit. The link is random, ends after 15 minutes or when a new one is made, and does not survive a restart. Nothing can be pushed to it.
+
 ### `GET /sessions/:sessionId/local-copy/state?download=0123456789abcdef`
 
 What the import compares with: which ticket the copy must belong to, the current hash of every file, and what was already imported from that download.

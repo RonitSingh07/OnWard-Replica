@@ -38,6 +38,21 @@ export function readFolder(fileList) {
   }));
 }
 
+/** From a folder the student gave access to (Chrome and Edge). */
+export async function readDirectory(handle, prefix = '') {
+  const found = [];
+  for await (const [name, entry] of handle.entries()) {
+    const path = `${prefix}${name}`;
+    if (entry.kind === 'directory') {
+      if (!isInstalled(`${path}/`)) found.push(...(await readDirectory(entry, `${path}/`)));
+      continue;
+    }
+    const file = await entry.getFile();
+    found.push({ path, size: file.size, read: async () => new Uint8Array(await file.arrayBuffer()) });
+  }
+  return found;
+}
+
 /** Never part of a project, and often huge. Other ignored files may be, so they are left to compare(). */
 const isInstalled = (path) => /(^|[\\/])(node_modules|\.git)[\\/]/.test(path);
 
