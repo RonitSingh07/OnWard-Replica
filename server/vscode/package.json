@@ -3,7 +3,8 @@
   "publisher": "onward",
   "displayName": "OnWard",
   "description": "Sends your work to OnWard every time you save.",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "icon": "icon.png",
   "license": "MIT",
   "private": true,
   "engines": { "vscode": "^1.90.0" },
@@ -15,7 +16,7 @@
     "untrustedWorkspaces": { "supported": false, "description": "OnWard sends files, so the folder must be trusted first." }
   },
   "contributes": {
-    "commands": [{ "command": "onward.send", "title": "Send to OnWard", "category": "OnWard", "icon": "$(cloud-upload)" }],
+    "commands": [{ "command": "onward.send", "title": "Send to OnWard", "category": "OnWard", "icon": { "light": "mark-light.svg", "dark": "mark-dark.svg" } }],
     "menus": {
       "editor/title": [{ "command": "onward.send", "group": "navigation", "when": "onward.ready && resourceScheme == file" }],
       "commandPalette": [{ "command": "onward.send", "when": "onward.ready" }]

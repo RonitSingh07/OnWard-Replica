@@ -12,7 +12,7 @@ import * as workspace from './workspace.service.js';
 
 // The VS Code button and what it needs, see server/vscode. VS Code offers to install it when the folder is opened.
 const EXTENSION = path.resolve(import.meta.dirname, '../../vscode');
-const EXTENSION_FILES = ['package.json', 'extension.js', 'compare.mjs'].map((file) => [`.vscode/extensions/onward/${file}`, fs.readFileSync(path.join(EXTENSION, file))]);
+const EXTENSION_FILES = ['package.json', 'extension.js', 'compare.mjs', 'icon.png', 'mark-light.svg', 'mark-dark.svg'].map((file) => [`.vscode/extensions/onward/${file}`, fs.readFileSync(path.join(EXTENSION, file))]);
 
 /** Tells a copy of this ticket from a copy of another one. Not the id itself: that opens a guest's ticket. */
 export const copyId = (sessionId) => createHash('sha256').update(`local-copy:${sessionId}`).digest('hex').slice(0, 24);
