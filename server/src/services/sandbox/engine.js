@@ -12,7 +12,7 @@ const MAX_STEPS = 20_000;
 let loading;
 
 /** @returns {{ status: 'completed' | 'timed_out' | 'load_error', tests: { name: string, passed: boolean }[], message: string | null }} */
-export async function runBundle(code, timeoutMs) {
+export async function runBundle({ code, runtime: prelude }, timeoutMs) {
   loading ??= newQuickJSWASMModuleFromVariant(variant);
   const engine = await loading;
   const runtime = engine.newRuntime({ memoryLimitBytes: MEMORY, maxStackSizeBytes: STACK });
@@ -30,6 +30,8 @@ export async function runBundle(code, timeoutMs) {
     return value;
   };
 
+  const ready = evaluate(prelude, 'global');
+  if (ready.error) return failure(describe(vm.dump(ready.error)));
   const loaded = evaluate(code, 'module');
   if (loaded.error) return failure(describe(vm.dump(loaded.error)));
   runtime.executePendingJobs();

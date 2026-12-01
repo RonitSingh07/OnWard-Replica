@@ -14,6 +14,6 @@ const files = [];
 for (const testPath of testPaths) {
   const bundle = await bundleTest({ projectDirectory, cacheDirectory, testPath, lock, setupFiles });
   if (bundle.errors) files.push({ testPath, status: 'bundle_error', tests: [], errors: bundle.errors });
-  else files.push({ testPath, ...(await runBundle(bundle.code, perFileMs)) });
+  else files.push({ testPath, ...(await runBundle(bundle, perFileMs)) });
 }
-process.stdout.write(JSON.stringify({ files, lock }), () => process.exit(0));
+process.stdout.write(JSON.stringify({ files, lock, cpuMs: Math.round(Object.values(process.cpuUsage()).reduce((sum, part) => sum + part) / 1000) }), () => process.exit(0));

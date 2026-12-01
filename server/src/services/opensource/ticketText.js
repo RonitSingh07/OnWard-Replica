@@ -43,7 +43,7 @@ const squash = (text) => text.replaceAll(/\s+/g, '');
 
 /** Without AI: the facts that were measured, in fixed sentences. */
 function plainText({ pull, solutionPaths, acceptance, files }) {
-  const title = (pull.title ?? '').replace(/^\w+(\([^)]*\))?!?:\s*/, '').replaceAll(/\s*\(?#\d+\)?/g, '').replaceAll(/\s+/g, ' ').trim().replace(/^./, (first) => first.toUpperCase()).slice(0, 110);
+  const title = plainTitle(pull.title);
   const names = acceptance.slice(0, 5).map((test) => test.name.split(' > ').slice(-2).join(': ').slice(0, 220));
   const functions = [...new Set(files.filter((file) => solutionPaths.includes(file.filename)).flatMap((file) => [...(file.patch ?? '').matchAll(/^@@[^@]+@@\s*(.+)$/gm)].map((match) => match[1].trim().slice(0, 80))))].slice(0, 2);
   const lines = files.filter((file) => solutionPaths.includes(file.filename)).flatMap((file) => [...(file.patch ?? '').matchAll(/^@@ -(\d+)/gm)].map((match) => `${file.filename}, around line ${match[1]}`));
@@ -63,4 +63,19 @@ function plainText({ pull, solutionPaths, acceptance, files }) {
     ],
     generatedBy: 'template',
   };
+}
+
+/** A pull request title without its prefix, its ticket number and its references to other issues. */
+export function plainTitle(value) {
+  return (value ?? '')
+    .replace(/^\w+(\([^)]*\))?!?:\s*/, '')
+    .replace(/^\[?[A-Z]{2,}-\d+\]?:?\s+/, '')
+    .replaceAll(/\s*\([^()]*#\d+[^()]*\)/g, '')
+    .replaceAll(/\s*#\d+/g, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+    .replace(/\s*\([^)]*$/, '')
+    .replace(/[\s,;:]+$/, '')
+    .replace(/^./, (first) => first.toUpperCase())
+    .slice(0, 110);
 }

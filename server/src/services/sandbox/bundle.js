@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import semver from 'semver';
+import { SHARED, loadSharedRuntime } from './sharedRuntime.js';
 import { MAX_PACKAGES, PackageError, ensurePackage, findVersion } from './packages.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -49,18 +50,19 @@ const SKIP = Symbol('skip');
 /**
  * @param lock maps "name@range" to a version; versions already there are reused, so a ticket always
  *   runs on the packages it was checked with. New ones are added to it.
- * @returns {{ code: string } | { errors: { file: string | null, line: number | null, text: string }[] }}
+ * @returns {{ code: string, runtime: string } | { errors: { file: string | null, line: number | null, text: string }[] }}
  */
 export async function bundleTest({ projectDirectory, testPath, cacheDirectory, lock, setupFiles = [] }) {
   const project = fs.realpathSync(projectDirectory);
   fs.mkdirSync(cacheDirectory, { recursive: true });
   const cache = fs.realpathSync(cacheDirectory);
-  const context = { project, cache, lock, workspaces: findWorkspaces(project) };
+  const shared = await loadSharedRuntime(cache);
+  const context = { project, cache, lock, workspaces: findWorkspaces(project), shared };
 
   try {
     const result = await esbuild.build({
       stdin: {
-        contents: ['onward:runtime', ...setupFiles.map((file) => `./${file}`), `./${testPath}`].map((name) => `import ${JSON.stringify(name)};`).join('\n'),
+        contents: [...setupFiles, testPath].map((file) => `./${file}`).map((name) => `import ${JSON.stringify(name)};`).join('\n'),
         resolveDir: project,
         sourcefile: 'onward-entry.js',
         loader: 'js',
@@ -90,7 +92,7 @@ export async function bundleTest({ projectDirectory, testPath, cacheDirectory, l
       ignoreAnnotations: true,
       plugins: [resolver(context)],
     });
-    return { code: result.outputFiles[0].text };
+    return { code: result.outputFiles[0].text, runtime: shared.code };
   } catch (error) {
     if (!error.errors) throw error;
     return {
@@ -103,7 +105,7 @@ export async function bundleTest({ projectDirectory, testPath, cacheDirectory, l
   }
 }
 
-function resolver({ project, cache, lock, workspaces }) {
+function resolver({ project, cache, lock, workspaces, shared }) {
   const inside = (file, directory) => file === directory || file.startsWith(directory + path.sep);
   // Real paths, so a path with ".." cannot reach the server's own files.
   const allowed = (file) => inside(file, project) || inside(file, cache);
@@ -116,18 +118,20 @@ function resolver({ project, cache, lock, workspaces }) {
         if (args.pluginData === SKIP || args.kind === 'entry-point') return undefined;
         if (/^(https?:)?\/\//.test(args.path) || args.path.startsWith('data:')) return { errors: [{ text: 'Imports from the web are not available.' }] };
         const fromOwn = isOwn(args.importer);
-        if (args.path === 'onward:runtime') return { path: path.join(runtime, 'index.js') };
-        if (TEST_API.has(args.path)) return { path: path.join(runtime, 'api.js') };
+        if (TEST_API.has(args.path)) return sharedModule(SHARED.api);
 
         const builtin = args.path.replace(/^node:/, '').replace(/\/$/, '');
         if (BUILTINS.has(builtin) && !(fromOwn && args.path.endsWith('/'))) {
           const polyfill = POLYFILLS[builtin];
           if (!polyfill) return { path: builtin, namespace: 'onward-missing' };
-          return { path: path.isAbsolute(polyfill) ? polyfill : ownRequire.resolve(polyfill) };
+          return sharedModule(path.isAbsolute(polyfill) ? polyfill : ownRequire.resolve(polyfill));
         }
         const resolve = (name, resolveDir) => build.resolve(name, { resolveDir, kind: args.kind, importer: args.importer, pluginData: SKIP });
 
-        if (fromOwn) return resolve(args.path, args.resolveDir);
+        if (fromOwn) {
+          const own = await resolve(args.path, args.resolveDir);
+          return own.errors.length === 0 ? (sharedModule(own.path, own) ?? own) : own;
+        }
         if (args.path.startsWith('.') || path.isAbsolute(args.path) || args.path.startsWith('#')) return check(await resolve(args.path, args.resolveDir));
 
         const { name, subpath } = splitName(args.path);
@@ -158,6 +162,13 @@ function resolver({ project, cache, lock, workspaces }) {
         contents: `module.exports = globalThis.__onwardMissing(${JSON.stringify(name)});`,
         loader: 'js',
       }));
+
+      // These are already loaded when the bundle starts, so it only refers to them.
+      build.onLoad({ filter: /.*/, namespace: 'onward-shared' }, ({ path: file }) => ({ contents: shared.stubs.get(file), loader: 'js' }));
+
+      function sharedModule(file, otherwise = { path: file }) {
+        return shared.stubs.has(file) ? { path: file, namespace: 'onward-shared' } : otherwise;
+      }
 
       function check(result) {
         if (result.errors.length > 0 || result.namespace !== 'file') return result;

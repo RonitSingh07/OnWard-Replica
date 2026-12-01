@@ -11,7 +11,7 @@ const MAX_OUTPUT = 4 * 1024 * 1024;
 let line = Promise.resolve();
 
 export function runInSandbox(job, timeoutMs) {
-  const run = line.then(() => start({ perFileMs: 45_000, setupFiles: [], lock: {}, ...job }, timeoutMs));
+  const run = line.then(() => start({ perFileMs: 85_000, setupFiles: [], lock: {}, ...job }, timeoutMs));
   line = run.catch(() => {});
   return run;
 }
@@ -19,7 +19,8 @@ export function runInSandbox(job, timeoutMs) {
 function start(job, timeoutMs) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ['--max-old-space-size=160', RUNNER], {
-      env: { PATH: process.env.PATH, NODE_ENV: 'test', GOMEMLIMIT: '120MiB', GOGC: '40' },
+      // One bundler thread: on a small server several only compete, and cost three times the processor time.
+      env: { PATH: process.env.PATH, NODE_ENV: 'test', GOMEMLIMIT: '120MiB', GOGC: '100', GOMAXPROCS: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let output = '';
