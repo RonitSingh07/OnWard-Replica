@@ -185,3 +185,18 @@ test('the action commits and pushes once, then stops', () => {
   assert.equal(go('check').status, 0);
   assert.equal(go('nonsense').status, 1);
 });
+
+test('answers kept for a sample app do not decide what the project is for', async () => {
+  const shop = 'export function cart() {}\nexport function checkout() {}\nexport function order() {}\nexport function product() {}\nexport function products() {}\nexport function shop() {}\n';
+  const own = { 'package.json': '{"name":"practice","dependencies":{"react":"19"}}', 'src/App.jsx': 'export default function App() { return null; }\n' };
+  const { out } = await make({ ...own, 'simulations/nestly/package.json': '{"name":"nestly"}', 'server/private/nestly/solutions/A-1/cart.js': shop });
+  assert.equal(out.id.domain, null);
+  // Without a sample of that name, the same code is the project's own.
+  const { out: real } = await make({ ...own, 'server/private/nestly/solutions/A-1/cart.js': shop });
+  assert.equal(real.id.domain, 'Commerce');
+});
+
+test('a sample named like an ordinary source folder hides nothing', async () => {
+  const { out } = await make({ ...PROJECTS.web, 'examples/server/package.json': '{"name":"x"}', 'app/server/orders.js': "import express from 'express';\nconst app = express();\napp.get('/api/orders', list);\n" });
+  assert.match(out.text, /orders/);
+});

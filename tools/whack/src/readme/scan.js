@@ -109,7 +109,11 @@ export function scan(root, { readmePath = 'README.md', problemStatement = null, 
   };
   const source = all.filter((f) => f !== readmePath && TEXT.test(f) && !/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(f));
   const code = source.filter((f) => /\.(m?[jt]sx?|cjs|py|java|kt|swift|dart|go|rs|rb|php|c|cc|cpp|h|cs|sol|ino|vue|svelte|ipynb|gd|r)$/i.test(f)).slice(0, 2500);
-  const main = code.filter((f) => !SIDE.test(`/${f}`) && !/[._-](test|spec)\.|(^|\/)test_/.test(f));
+  // Sample apps often have answers or data kept elsewhere, in a folder of the same name. Those describe the sample too.
+  const samples = new Set();
+  for (const f of all) { const m = /(?:^|\/)(?:examples?|simulations|samples?|demo)\/([^/]+)\/(?:.+\/)?package\.json$/i.exec(f); if (m) samples.add(m[1]); }
+  const ofSample = (f) => f.split('/').slice(1, -1).some((part) => samples.has(part) && !/^(src|lib|app|server|client|api|core|common|shared|components|pages|services|packages)$/i.test(part));
+  const main = code.filter((f) => !SIDE.test(`/${f}`) && !/[._-](test|spec)\.|(^|\/)test_/.test(f) && !ofSample(f));
 
   /* manifests: the root and its direct folders describe this project; deeper ones are usually samples */
   const depth = (f) => f.split('/').length - 1;
