@@ -28,6 +28,17 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
   // Tried in order when the main model is overloaded, rate limited or slow.
   GEMINI_FALLBACK_MODELS: z.string().default('gemini-3.7-flash,gemini-3.5-flash-lite'),
+  // Reads chat replies aloud (ElevenLabs). The voices are its default ones; each can be replaced by another voice id.
+  ELEVENLABS_API_KEY: z.string().trim().default(''),
+  ELEVENLABS_MODEL: z.string().trim().default('eleven_flash_v2_5'),
+  ELEVENLABS_VOICE_MANAGER: z.string().trim().default('JBFqnCBsd6RMkjVDRZzb'),
+  ELEVENLABS_VOICE_ALEX: z.string().trim().default('bIHbv24MWmeRgasZH58o'),
+  ELEVENLABS_VOICE_SARAH: z.string().trim().default('EXAVITQu4vr4xnSDxMaL'),
+  ELEVENLABS_VOICE_DANIEL: z.string().trim().default('onwK4e9ZLuTAKqWW03F9'),
+  // Protects the credits: no more than this many characters are spoken in a day.
+  VOICE_DAILY_CHARACTERS: z.coerce.number().int().min(0).default(15_000),
+  // Only for tests.
+  ELEVENLABS_ADDRESS: z.string().default('https://api.elevenlabs.io'),
   // Students' work is kept in MongoDB when this is set, otherwise in files (which a free host wipes on restart).
   // How often this server itself looks for new open-source tickets, in hours. Off (0): checking projects needs
   // more memory and processor than a free server has, so the scheduled GitHub job does it.
@@ -71,6 +82,18 @@ export const config = Object.freeze({
       .map((name) => name.trim())
       .filter(Boolean),
     enabled: env.GEMINI_API_KEY.trim().length > 0,
+  }),
+  voice: Object.freeze({
+    apiKey: env.ELEVENLABS_API_KEY,
+    model: env.ELEVENLABS_MODEL,
+    address: env.ELEVENLABS_ADDRESS,
+    dailyCharacters: env.VOICE_DAILY_CHARACTERS,
+    voices: Object.freeze({
+      manager: env.ELEVENLABS_VOICE_MANAGER,
+      alex: env.ELEVENLABS_VOICE_ALEX,
+      sarah: env.ELEVENLABS_VOICE_SARAH,
+      daniel: env.ELEVENLABS_VOICE_DANIEL,
+    }),
   }),
   mongo: Object.freeze({ uri: env.MONGODB_URI, database: env.MONGODB_DATABASE }),
   discovery: Object.freeze({ githubToken: env.GITHUB_DISCOVERY_TOKEN, poolHours: env.POOL_HOURS }),

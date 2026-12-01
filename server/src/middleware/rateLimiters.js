@@ -41,6 +41,13 @@ export const aiLimiter = studentLimiter({
   message: 'Too many AI requests. Please wait a minute.',
 });
 
+/** Protects the voice credits. */
+export const voiceLimiter = studentLimiter({
+  perStudent: 15,
+  perAddress: 60,
+  message: 'Too many messages read aloud. Please wait a minute.',
+});
+
 /** Each test run starts a child process, so it is limited separately. */
 export const testRunLimiter = studentLimiter({
   perStudent: 10,

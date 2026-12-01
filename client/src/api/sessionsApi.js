@@ -33,6 +33,9 @@ export const sessionsApi = {
   askTeammate: (sessionId, { teammate, message, filePath, requestHint }) =>
     request('POST', `${sessionPath(sessionId)}/teammate/messages`, { teammate, message, filePath, requestHint }),
 
+  /** A colleague's message as sound. `index` counts in that colleague's thread. */
+  speech: (sessionId, who, index) => download(`${sessionPath(sessionId)}/speech?who=${who}&index=${index}`).then(({ blob }) => blob.arrayBuffer()),
+
   listChanges: (sessionId) => request('GET', `${sessionPath(sessionId)}/changes`),
   requestReview: (sessionId) => request('POST', `${sessionPath(sessionId)}/reviews`),
   submit: (sessionId) => request('POST', `${sessionPath(sessionId)}/submission`),

@@ -3,6 +3,7 @@ import { sessionsApi } from '../../../api/sessionsApi.js';
 import Avatar from './Avatar.jsx';
 import ChatThread from './ChatThread.jsx';
 import Composer from './Composer.jsx';
+import VoiceToggle from './VoiceToggle.jsx';
 import { unasked } from '../teammates.js';
 
 /**
@@ -47,12 +48,14 @@ export default function ManagerChat({
           <p className="text-sm font-medium text-ink">Engineering Manager</p>
           <p className="text-xs text-muted">Wrote your ticket · requirements and priority</p>
         </div>
+        <VoiceToggle />
       </div>
       <ChatThread
         messages={session.managerMessages}
         who={{ id: 'manager', name: 'Manager' }}
         typing={typing}
         empty={empty}
+        sessionId={session.id}
       />
       {error && <p className="shrink-0 px-4 pb-2 font-ui text-xs text-bad">{error}</p>}
       <Composer

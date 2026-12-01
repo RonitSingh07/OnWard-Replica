@@ -1,4 +1,6 @@
+import { Loader2, Square, Volume2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { useSpeech } from '../voice.js';
 import Avatar from './Avatar.jsx';
 
 /**
@@ -6,10 +8,14 @@ import Avatar from './Avatar.jsx';
  * Consecutive messages from the same side are grouped under one name and avatar. Replies written from
  * prepared guidance (no live AI) carry a small "offline" tag.
  *
+ * With `sessionId` each reply can be read aloud, when the server has voices.
+ *
  * `who` is { id, name } for the colleague, matching Avatar's ids.
  */
-export default function ChatThread({ messages, who, typing, empty }) {
+export default function ChatThread({ messages, who, typing, empty, sessionId }) {
   const listRef = useRef(null);
+
+  const speech = useSpeech(sessionId, who.id, messages);
 
   // Scroll the conversation itself, never the page around it.
   useEffect(() => {
@@ -68,6 +74,18 @@ export default function ChatThread({ messages, who, typing, empty }) {
               >
                 {message.text}
               </p>
+              {!mine && speech.available && (
+                <button
+                  type="button"
+                  onClick={() => speech.toggle(index)}
+                  className="mt-1 flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-paper-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                  aria-label={`${speech.active === index ? 'Stop' : 'Listen to'} ${who.name}`}
+                >
+                  {speech.active !== index ? <Volume2 className="size-3.5" aria-hidden /> : speech.loading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Square className="size-3 fill-current" aria-hidden />}
+                  {speech.active === index ? 'Stop' : 'Listen'}
+                </button>
+              )}
+              {!mine && speech.failed === index && <span className="px-1.5 text-[11px] text-bad">{speech.error}</span>}
             </div>
           </li>
         );

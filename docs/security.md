@@ -8,6 +8,8 @@
 - The key is never logged or returned in a response. The test-runner child process gets a minimal
   environment (`PATH` and `NODE_ENV`), so student code cannot read it.
 
+The ElevenLabs key is read only by the server. Replies, up to 700 characters each, are sent to ElevenLabs when a student listens; what students write is not.
+
 ## Private evaluation data
 
 - Issue manifests (hints) and hidden tests live in `server/private/`. They are never copied into a

@@ -7,6 +7,7 @@ import * as sessionService from '../services/session.service.js';
 import * as submissionService from '../services/submission.service.js';
 import { loadTickets } from '../services/auth/account.service.js';
 import { buildLocalCopy, copyId, createLink } from '../services/localCopy.service.js';
+import { speak } from '../services/voice.service.js';
 import * as workspace from '../services/workspace.service.js';
 
 const { SESSION_STATUS } = sessionService;
@@ -95,6 +96,12 @@ export async function runTests(req, res) {
 export async function sendTeammateMessage(req, res) {
   const session = await sessionService.askTeammate(req.params.sessionId, req.valid.body);
   res.status(201).json({ messages: session.teammateMessages, hintLevel: session.hintLevel });
+}
+
+export async function speakMessage(req, res) {
+  const { who, index } = req.valid.query;
+  const audio = await speak(sessionService.getSession(req.params.sessionId), who, index);
+  res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=3600' }).send(audio);
 }
 
 export function listChanges(req, res) {

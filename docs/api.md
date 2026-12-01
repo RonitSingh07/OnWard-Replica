@@ -157,6 +157,10 @@ Runs project tests plus the hidden acceptance checks. Returns `201 { "testResult
 `generatedBy: "openai" | "gemini" | "template"`. `requestHint: true` unlocks the next hint level (maximum 4),
 shared by all three. Returns `201 { "messages": ChatMessage[], "hintLevel": number }`.
 
+### `GET /sessions/:sessionId/speech?who=sarah&index=1`
+
+One reply as `audio/mpeg`, in that colleague's ElevenLabs voice. `who` is `manager`, `alex`, `sarah` or `daniel`, and `index` counts in that conversation. Only replies of the ticket can be spoken. Without `ELEVENLABS_API_KEY` the answer is `409 VOICE_NOT_CONFIGURED`, and `/health` says `voice: false`.
+
 ### `GET /sessions/:sessionId/changes`
 
 Files that differ from the original project. Returns `{ "changedFiles": string[] }`.

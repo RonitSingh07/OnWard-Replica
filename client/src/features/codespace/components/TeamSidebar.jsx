@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronRight, Lightbulb, PanelRightClose } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { sessionsApi } from '../../../api/sessionsApi.js';
+import VoiceToggle from './VoiceToggle.jsx';
 import { TEAMMATES, TEAMMATES_BY_ID, roleTitle, threadFor, unasked } from '../teammates.js';
 import Avatar from './Avatar.jsx';
 import ChatThread from './ChatThread.jsx';
@@ -179,6 +180,7 @@ function Conversation({
             {roleTitle(teammate, session.roleId)} · {online ? 'Online' : 'Offline guidance'}
           </p>
         </div>
+        <VoiceToggle />
       </div>
 
       {teammate.id === 'daniel' && (
@@ -213,6 +215,7 @@ function Conversation({
         messages={thread}
         who={{ id: teammate.id, name: teammate.name }}
         typing={typing}
+        sessionId={session.id}
         empty={`Ask ${teammate.name} about ${teammate.helpsWith.toLowerCase()}.${
           teammate.id === 'daniel' ? ' Each hint you unlock lowers your independence score a little.' : ''
         }`}

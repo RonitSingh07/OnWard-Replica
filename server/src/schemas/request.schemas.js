@@ -46,6 +46,11 @@ export const importBody = copyQuery.extend({
     .max(200, 'At most 200 files can be imported at once.'),
 });
 
+export const speechQuery = z.object({
+  who: z.enum(['manager', 'alex', 'sarah', 'daniel']),
+  index: z.coerce.number().int().min(0).max(1000),
+});
+
 export const filePathQuery = z.object({
   path: filePath,
 });
