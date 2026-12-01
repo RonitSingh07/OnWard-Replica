@@ -14,7 +14,7 @@ let answer = () => ({ status: 200, body: Buffer.from('ID3-sound') });
 const elevenLabs = http.createServer(async (req, res) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
-  asked.push({ url: req.url, key: req.headers['xi-api-key'], body: JSON.parse(Buffer.concat(chunks)) });
+  asked.push({ url: req.url, key: req.headers['xi-api-key'], type: req.headers['content-type'], body: req.url.endsWith('speech-to-text') ? Buffer.concat(chunks).toString('latin1') : JSON.parse(Buffer.concat(chunks)) });
   const { status, body } = answer();
   res.writeHead(status).end(body);
 });
@@ -80,7 +80,7 @@ test('a reply is spoken in its colleague\'s voice, once, and nothing else is', a
     await post(`/sessions/${session.id}/teammate/messages`, { teammate: 'alex', message: `Question ${index} about the code?`, requestHint: index < 3 });
     last = await listen(session.id, 'alex', index * 2 + 1);
   }
-  const limited = asked.reduce((sum, call) => sum + call.body.text.length, 0);
+  const limited = asked.reduce((sum, call) => sum + (call.body.text?.length ?? 0), 0);
   assert.ok(limited <= 1500 + 700, `${limited} characters`);
 });
 
@@ -88,4 +88,27 @@ test('text is made speakable', () => {
   assert.equal(toSpeech('Look at `src/a.js`.\n```js\nconst a = 1;\n```\n- **First** see [docs](https://x.y)'), 'Look at src/a.js. First see docs');
   const long = toSpeech('This is one sentence. '.repeat(60));
   assert.ok(long.length <= 700 && long.endsWith('sentence.'));
+});
+
+test('a recording is written down, and only for a ticket', async () => {
+  const { session } = await post('/sessions', { studentName: 'Test Student', difficulty: 'easy' });
+  const say = (id, body, type = 'audio/webm') => fetch(`${baseUrl}/sessions/${id}/speech`, { method: 'POST', headers: { 'Content-Type': type }, body });
+  answer = () => ({ status: 200, body: JSON.stringify({ text: '  Who uses\nthis? ' }) });
+  const before = asked.length;
+  const heard = await say(session.id, Buffer.from('opus-sound'));
+  assert.equal(heard.status, 201);
+  assert.deepEqual(await heard.json(), { text: 'Who uses this?' });
+  assert.match(asked[before].type, /^multipart\/form-data/);
+  assert.match(asked[before].body, /name="model_id"\r\n\r\nscribe_v3/);
+  assert.match(asked[before].body, /opus-sound/);
+  assert.equal((await say('ses_missing', Buffer.from('x'))).status, 404);
+  assert.equal((await say(session.id, Buffer.alloc(0))).status, 400);
+  assert.equal((await say(session.id, '{}', 'application/json')).status, 400);
+  assert.equal((await say(session.id, Buffer.alloc(1_200_000))).status, 413);
+  answer = () => ({ status: 200, body: JSON.stringify({ text: ' ' }) });
+  assert.equal((await say(session.id, Buffer.from('silence'))).status, 400);
+  answer = () => ({ status: 401, body: JSON.stringify({ detail: { status: 'missing_permissions', message: KEY } }) });
+  const refused = await say(session.id, Buffer.from('x'));
+  assert.equal(refused.status, 409);
+  assert.ok(!(await refused.text()).includes(KEY));
 });

@@ -3,11 +3,12 @@
  * and shape responses; they contain no business rules.
  */
 
+import { AppError } from '../lib/AppError.js';
 import * as sessionService from '../services/session.service.js';
 import * as submissionService from '../services/submission.service.js';
 import { loadTickets } from '../services/auth/account.service.js';
 import { buildLocalCopy, copyId, createLink } from '../services/localCopy.service.js';
-import { speak } from '../services/voice.service.js';
+import { speak, transcribe } from '../services/voice.service.js';
 import * as workspace from '../services/workspace.service.js';
 
 const { SESSION_STATUS } = sessionService;
@@ -102,6 +103,13 @@ export async function speakMessage(req, res) {
   const { who, index } = req.valid.query;
   const audio = await speak(sessionService.getSession(req.params.sessionId), who, index);
   res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=3600' }).send(audio);
+}
+
+/** The recording itself is the body. It is not kept. */
+export async function writeDown(req, res) {
+  sessionService.getSession(req.params.sessionId);
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw AppError.badRequest('Send a recording.', 'VALIDATION_ERROR');
+  res.status(201).json({ text: await transcribe(req.body, req.get('Content-Type')) });
 }
 
 export function listChanges(req, res) {

@@ -161,6 +161,10 @@ shared by all three. Returns `201 { "messages": ChatMessage[], "hintLevel": numb
 
 One reply as `audio/mpeg`, in that colleague's ElevenLabs voice. `who` is `manager`, `alex`, `sarah` or `daniel`, and `index` counts in that conversation. Only replies of the ticket can be spoken. Without `ELEVENLABS_API_KEY` the answer is `409 VOICE_NOT_CONFIGURED`, and `/health` says `voice: false`.
 
+### `POST /sessions/:sessionId/speech`
+
+The body is a recording (`audio/webm`, `audio/mp4` or `audio/ogg`, at most 1 MB). The answer is `{ "text": "..." }`, what was said. Silence is `400 NOTHING_HEARD`; a refusal by ElevenLabs is `409 VOICE_UNAVAILABLE`.
+
 ### `GET /sessions/:sessionId/changes`
 
 Files that differ from the original project. Returns `{ "changedFiles": string[] }`.

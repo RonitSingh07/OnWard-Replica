@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import * as controller from '../controllers/sessions.controller.js';
 import { requireSessionAccess } from '../middleware/account.js';
 import { aiLimiter, copyLimiter, sessionLimiter, testRunLimiter, voiceLimiter } from '../middleware/rateLimiters.js';
@@ -38,6 +38,7 @@ sessionsRouter.put('/:sessionId/files/content', validate('body', saveFileBody), 
 sessionsRouter.post('/:sessionId/test-runs', testRunLimiter, controller.runTests);
 sessionsRouter.post('/:sessionId/teammate/messages', aiLimiter, validate('body', teammateMessageBody), controller.sendTeammateMessage);
 sessionsRouter.get('/:sessionId/speech', voiceLimiter, validate('query', speechQuery), controller.speakMessage);
+sessionsRouter.post('/:sessionId/speech', voiceLimiter, express.raw({ type: ['audio/webm', 'audio/mp4', 'audio/ogg'], limit: '1mb' }), controller.writeDown);
 sessionsRouter.get('/:sessionId/changes', controller.listChanges);
 sessionsRouter.post('/:sessionId/reviews', aiLimiter, controller.requestReview);
 sessionsRouter.post('/:sessionId/submission', aiLimiter, controller.submit);

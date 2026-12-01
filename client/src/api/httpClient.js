@@ -87,6 +87,19 @@ export async function request(method, path, body) {
   }
 }
 
+/** Sends a file's content as it is. */
+export async function upload(path, blob) {
+  const slow = trackSlow();
+  try {
+    const response = await fetchWithRetry('POST', path, blob, slow.retrying);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new ApiError(response.status, data.error?.code ?? 'UNKNOWN_ERROR', data.error?.message ?? 'Something went wrong.');
+    return data;
+  } finally {
+    slow.done();
+  }
+}
+
 /** A file from the API, with the name the server gives it. */
 export async function download(path) {
   const slow = trackSlow();
@@ -109,8 +122,9 @@ async function fetchWithRetry(method, path, body, onRetry) {
     try {
       response = await fetch(`${BASE_URL}${path}`, {
         method,
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
+        // The kind without its parameters, such as the codec.
+        headers: body ? { 'Content-Type': body instanceof Blob ? body.type.split(';')[0] : 'application/json' } : undefined,
+        body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
       });
     } catch {
       // Could not connect: the server may be asleep or restarting.

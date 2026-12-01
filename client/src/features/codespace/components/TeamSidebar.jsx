@@ -228,6 +228,8 @@ function Conversation({
         suggestions={unasked(suggestions, thread)}
         disabled={busy}
         prefill={prefill}
+        sessionId={session.id}
+        who={teammate.id}
         onSend={(message) => onAsk({ message })}
       >
         <label className="mt-2 flex items-center gap-2 font-ui text-xs text-muted">

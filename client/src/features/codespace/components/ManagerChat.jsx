@@ -62,6 +62,8 @@ export default function ManagerChat({
         placeholder="Ask your manager…"
         suggestions={unasked(session.suggestions?.manager, session.managerMessages)}
         disabled={typing}
+        sessionId={session.id}
+        who="manager"
         onSend={send}
       />
     </div>

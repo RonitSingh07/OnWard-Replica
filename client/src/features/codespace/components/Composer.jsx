@@ -1,11 +1,14 @@
 import { SendHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { speakNextReply } from '../voice.js';
+import Microphone from './Microphone.jsx';
 
 /**
  * The message box under a conversation, with suggested questions above it.
+ * With `sessionId` and `who`, the question can also be spoken; the reply is then spoken too.
  * Enter sends; Shift+Enter starts a new line. `prefill` replaces the draft when it changes.
  */
-export default function Composer({ placeholder, suggestions = [], disabled, onSend, prefill, children }) {
+export default function Composer({ placeholder, suggestions = [], disabled, onSend, prefill, children, sessionId, who }) {
   const [draft, setDraft] = useState('');
   const inputRef = useRef(null);
 
@@ -64,6 +67,16 @@ export default function Composer({ placeholder, suggestions = [], disabled, onSe
           }}
           className="max-h-28 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 font-ui text-[13.5px] text-ink outline-none placeholder:text-faint"
         />
+        {sessionId && (
+          <Microphone
+            sessionId={sessionId}
+            disabled={disabled}
+            onSaid={(text) => {
+              speakNextReply(sessionId, who);
+              send(text);
+            }}
+          />
+        )}
         <button
           type="submit"
           disabled={disabled || !draft.trim()}

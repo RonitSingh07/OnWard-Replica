@@ -37,6 +37,9 @@ const envSchema = z.object({
   ELEVENLABS_VOICE_DANIEL: z.string().trim().default('onwK4e9ZLuTAKqWW03F9'),
   // Protects the credits: no more than this many characters are spoken in a day.
   VOICE_DAILY_CHARACTERS: z.coerce.number().int().min(0).default(15_000),
+  ELEVENLABS_LISTEN_MODEL: z.string().trim().default('scribe_v3'),
+  // Recordings written down in a day, each of at most half a minute.
+  VOICE_DAILY_RECORDINGS: z.coerce.number().int().min(0).default(200),
   // Only for tests.
   ELEVENLABS_ADDRESS: z.string().default('https://api.elevenlabs.io'),
   // Students' work is kept in MongoDB when this is set, otherwise in files (which a free host wipes on restart).
@@ -87,6 +90,8 @@ export const config = Object.freeze({
     apiKey: env.ELEVENLABS_API_KEY,
     model: env.ELEVENLABS_MODEL,
     address: env.ELEVENLABS_ADDRESS,
+    listenModel: env.ELEVENLABS_LISTEN_MODEL,
+    dailyRecordings: env.VOICE_DAILY_RECORDINGS,
     dailyCharacters: env.VOICE_DAILY_CHARACTERS,
     voices: Object.freeze({
       manager: env.ELEVENLABS_VOICE_MANAGER,

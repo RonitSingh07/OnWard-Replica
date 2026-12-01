@@ -1,4 +1,4 @@
-import { BASE_URL, download, request } from './httpClient.js';
+import { BASE_URL, download, request, upload } from './httpClient.js';
 
 const sessionPath = (sessionId) => `/sessions/${encodeURIComponent(sessionId)}`;
 
@@ -35,6 +35,9 @@ export const sessionsApi = {
 
   /** A colleague's message as sound. `index` counts in that colleague's thread. */
   speech: (sessionId, who, index) => download(`${sessionPath(sessionId)}/speech?who=${who}&index=${index}`).then(({ blob }) => blob.arrayBuffer()),
+
+  /** What a student said, as text. */
+  writeDown: (sessionId, recording) => upload(`${sessionPath(sessionId)}/speech`, recording),
 
   listChanges: (sessionId) => request('GET', `${sessionPath(sessionId)}/changes`),
   requestReview: (sessionId) => request('POST', `${sessionPath(sessionId)}/reviews`),

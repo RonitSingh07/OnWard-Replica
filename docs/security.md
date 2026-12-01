@@ -8,7 +8,7 @@
 - The key is never logged or returned in a response. The test-runner child process gets a minimal
   environment (`PATH` and `NODE_ENV`), so student code cannot read it.
 
-The ElevenLabs key is read only by the server. Replies, up to 700 characters each, are sent to ElevenLabs when a student listens; what students write is not.
+The ElevenLabs key is read only by the server. Replies, up to 700 characters each, are sent to ElevenLabs when a student listens; what students write is not. A spoken message is recorded only between two clicks, for at most 30 seconds, and sent through the server to ElevenLabs to be written down. The server keeps the text as a chat message and not the recording.
 
 ## Private evaluation data
 

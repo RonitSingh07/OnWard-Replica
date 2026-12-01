@@ -1,5 +1,5 @@
 /**
- * Reads a colleague's chat message aloud, through ElevenLabs. The key stays on this server.
+ * Speech, through ElevenLabs: reads a colleague's chat message aloud, and writes down what a student says. The key stays on this server.
  * Only messages of a ticket can be spoken, so this cannot be used to read out anything else, and each one is
  * paid for once while it is remembered. Without a key the site shows no voice buttons.
  */
@@ -16,7 +16,7 @@ const DAY = 86_400_000;
 /** Promise<Buffer> by voice and text, the oldest first. */
 const spoken = new Map();
 const sizes = new Map();
-let usage = { day: 0, characters: 0 };
+let usage = { day: 0, characters: 0, recordings: 0 };
 
 export const isVoiceEnabled = () => config.voice.apiKey.length > 0;
 
@@ -52,9 +52,13 @@ function remember(key, bytes) {
   }
 }
 
-async function synthesise(voice, text) {
+function startDay() {
   const day = Math.floor(Date.now() / DAY);
-  if (usage.day !== day) usage = { day, characters: 0 };
+  if (usage.day !== day) usage = { day, characters: 0, recordings: 0 };
+}
+
+async function synthesise(voice, text) {
+  startDay();
   if (usage.characters + text.length > config.voice.dailyCharacters) {
     throw AppError.conflict("Today's voice limit is used up. The text is still here.", 'VOICE_LIMIT');
   }
@@ -79,6 +83,36 @@ async function synthesise(voice, text) {
     logger.error('A message could not be read aloud', { status: error.status ?? null, reason: error.reason ?? error.name });
     throw AppError.conflict('The voice is not available right now. The text is still here.', 'VOICE_UNAVAILABLE');
   }
+}
+
+/** @param {Buffer} audio a short recording @returns {Promise<string>} what was said */
+export async function transcribe(audio, type) {
+  if (!isVoiceEnabled()) throw AppError.conflict('Voices are not set up on this server.', 'VOICE_NOT_CONFIGURED');
+  startDay();
+  if (usage.recordings >= config.voice.dailyRecordings) throw AppError.conflict("Today's limit for speaking is used up. Please type instead.", 'VOICE_LIMIT');
+  usage.recordings += 1;
+  const form = new FormData();
+  form.set('model_id', config.voice.listenModel);
+  form.set('tag_audio_events', 'false');
+  form.set('file', new Blob([audio], { type }), type.includes('mp4') ? 'speech.mp4' : 'speech.webm');
+  let text;
+  try {
+    const response = await fetch(`${config.voice.address}/v1/speech-to-text`, {
+      method: 'POST',
+      headers: { 'xi-api-key': config.voice.apiKey },
+      body: form,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error('refused'), { status: response.status, reason: typeof data.detail?.status === 'string' ? data.detail.status.slice(0, 60) : null });
+    text = String(data.text ?? '');
+  } catch (error) {
+    logger.error('A recording could not be written down', { status: error.status ?? null, reason: error.reason ?? error.name });
+    throw AppError.conflict('Speaking is not available right now. Please type instead.', 'VOICE_UNAVAILABLE');
+  }
+  const said = text.replace(/\s+/g, ' ').trim().slice(0, 1000);
+  if (!said) throw AppError.badRequest('Nothing was heard. Please try again.', 'NOTHING_HEARD');
+  return said;
 }
 
 /** What a person would say: no code blocks, no Markdown signs, and not longer than a short answer. */

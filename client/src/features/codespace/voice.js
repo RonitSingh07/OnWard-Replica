@@ -51,8 +51,14 @@ export function setAuto(auto) {
 let context = null;
 let playing = null;
 
+/** The conversation whose next reply answers a spoken question, and so is spoken too. */
+let answering = null;
+export const speakNextReply = (sessionId, who) => {
+  answering = `${sessionId}:${who}`;
+};
+
 /** Browsers allow sound only after a click, so this is called from one. */
-function unlock() {
+export function unlock() {
   context ??= new AudioContext();
   if (context.state === 'suspended') context.resume().catch(() => {});
 }
@@ -109,8 +115,11 @@ export function useSpeech(sessionId, who, messages) {
   useEffect(() => {
     const isNew = messages.length > seen.current;
     seen.current = messages.length;
-    if (enabled && auto && isNew && last && last.author !== 'student') speakMessage(messages.length - 1);
-  }, [messages.length, last, enabled, auto, speakMessage]);
+    if (!enabled || !isNew || !last || last.author === 'student') return;
+    const spokenQuestion = answering === `${sessionId}:${who}`;
+    if (spokenQuestion) answering = null;
+    if (auto || spokenQuestion) speakMessage(messages.length - 1);
+  }, [messages.length, last, enabled, auto, speakMessage, sessionId, who]);
 
   useEffect(() => () => stopSpeaking(), []);
 
