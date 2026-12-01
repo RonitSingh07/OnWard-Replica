@@ -27,5 +27,5 @@ export async function requireSessionAccess(req, res, next, sessionId) {
 }
 
 export function requireUser(req, res, next) {
-  next(req.user ? undefined : new AppError(401, 'SIGN_IN_REQUIRED', 'Sign in to see your tasks.'));
+  next(req.user ? undefined : new AppError(401, 'SIGN_IN_REQUIRED', 'Sign in to continue.'));
 }

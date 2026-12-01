@@ -31,6 +31,8 @@ const envSchema = z.object({
   // Students' work is kept in MongoDB when this is set, otherwise in files (which a free host wipes on restart).
   MONGODB_URI: z.string().trim().default(''),
   MONGODB_DATABASE: z.string().trim().min(1).default('onward'),
+  // Read-only and without any permissions: used only to search public repositories.
+  GITHUB_DISCOVERY_TOKEN: z.string().trim().default(''),
   RECORD_SECRET: z.string().min(16, 'RECORD_SECRET must be at least 16 characters.').default('local-development-secret-only'),
   TEST_RUN_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(20),
   DATA_DIRECTORY: z.string().default(path.join(serverRoot, '.data')),
@@ -68,6 +70,7 @@ export const config = Object.freeze({
     enabled: env.GEMINI_API_KEY.trim().length > 0,
   }),
   mongo: Object.freeze({ uri: env.MONGODB_URI, database: env.MONGODB_DATABASE }),
+  discovery: Object.freeze({ githubToken: env.GITHUB_DISCOVERY_TOKEN }),
   recordSecret: env.RECORD_SECRET,
   testRunTimeoutMs: env.TEST_RUN_TIMEOUT_SECONDS * 1000,
   paths: Object.freeze({

@@ -177,6 +177,7 @@ export const FOOTER_COLUMNS = [
       { label: 'Your team', href: '#team' },
       { label: 'Roles', href: '#roles' },
       { label: 'Work record', href: '#record' },
+      { label: 'Open source', href: '/open-source' },
     ],
   },
   {

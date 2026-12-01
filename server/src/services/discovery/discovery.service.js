@@ -1,0 +1,301 @@
+/**
+ * Finds public repositories for a role and language, in the background:
+ *
+ *   search GitHub ─▶ metadata and theme ─▶ package.json ─▶ files and licence ─▶ merged pull requests ─▶ kept
+ *
+ * A kept repository holds measured candidate changes. None of them is a ticket yet: they must first run
+ * in an isolated sandbox. The pull request behind a change is the answer, so it never leaves the server.
+ */
+
+import { config } from '../../config/env.js';
+import { AppError } from '../../lib/AppError.js';
+import { logger } from '../../lib/logger.js';
+import { loading } from '../../middleware/storage.js';
+import { discoveryCollection, repositoriesCollection } from '../../store/index.js';
+import { changeDifficulty, measureChange, repositoryDifficulty, repositoryFacts, shownLevel } from './classify.js';
+import * as github from './githubClient.js';
+import { buildQueries, nextQueries } from './queries.js';
+import { licenseTextMatches, screenMetadata, screenPackage, screenPullRequests, screenTree } from './screening.js';
+
+const DAY = 86_400_000;
+const RECHECK_MS = 7 * DAY;
+const COOLDOWN_MS = 10 * 60_000;
+const STALLED_MS = 2 * 60_000;
+const QUERIES_PER_RUN = 3;
+// Reading one file is cheap; reading the tree and the history is not.
+const MAX_INSPECTED = 48;
+const MAX_DEEP = 20;
+const MAX_DEEP_WITHOUT_TOKEN = 2;
+const READ_TOGETHER = 4;
+const ENOUGH_KEPT = 4;
+const MAX_CHANGES_READ = 8;
+const ENOUGH_CHANGES = 4;
+
+const keyOf = ({ roleId, language }) => `${roleId}:${language}`;
+const runId = (key) => `run:${key}`;
+const QUERIES_ID = 'queries';
+
+/** Without a token GitHub allows 60 requests an hour: enough to try it locally, not for a class. */
+const isConfigured = () => config.discovery.githubToken.length > 0 || config.nodeEnv !== 'production';
+
+// One search at a time on this server; the others wait in line.
+let line = Promise.resolve();
+
+export async function getDiscovery(request) {
+  const key = keyOf(request);
+  await loading(() => Promise.all([discoveryCollection.load(runId(key)), repositoriesCollection.loadWhere('key', key)]));
+  const run = discoveryCollection.get(runId(key));
+  return {
+    configured: isConfigured(),
+    run: run && toPublicRun(run),
+    repositories: repositoriesCollection
+      .filter((repo) => repo.key === key && repo.state === 'awaiting_sandbox')
+      .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))
+      .map(toPublicRepository),
+  };
+}
+
+/** Starts a search, unless one is running or has just finished for the same role and language. */
+export async function startDiscovery(request) {
+  if (!isConfigured()) {
+    throw AppError.conflict('Open-source search is not set up on this server yet.', 'DISCOVERY_NOT_CONFIGURED');
+  }
+  const key = keyOf(request);
+  await loading(() => Promise.all([discoveryCollection.load(runId(key)), discoveryCollection.load(QUERIES_ID), repositoriesCollection.loadWhere('key', key)]));
+  const previous = discoveryCollection.get(runId(key));
+  if (previous && isActive(previous)) return;
+  const sinceLast = previous?.finishedAt ? Date.now() - new Date(previous.finishedAt) : Infinity;
+  if (previous?.status === 'done' && sinceLast < COOLDOWN_MS) {
+    const minutes = Math.ceil((COOLDOWN_MS - sinceLast) / 60_000);
+    throw AppError.conflict(`This search just ran. It can run again in ${minutes} min.`, 'SEARCHED_RECENTLY');
+  }
+
+  const now = new Date().toISOString();
+  const run = discoveryCollection.save({
+    id: runId(key),
+    status: 'queued',
+    stage: 'search',
+    startedAt: now,
+    updatedAt: now,
+    finishedAt: null,
+    error: null,
+    counts: { matching: 0, read: 0, suitable: 0, inspected: 0, kept: 0 },
+    rejections: {},
+  });
+  line = line.then(() => search(request, key, run)).catch(() => {});
+}
+
+async function search(request, key, run) {
+  const update = (changes) => {
+    Object.assign(run, changes, { updatedAt: new Date().toISOString() });
+    discoveryCollection.save(run);
+  };
+  const reject = (reason) => {
+    run.rejections[reason] = (run.rejections[reason] ?? 0) + 1;
+  };
+
+  try {
+    update({ status: 'running', stage: 'search' });
+    await recheck(key);
+    const found = await findCandidates(request, run);
+    const suitable = [];
+    for (const repo of found) {
+      const reason = screenMetadata(repo, request);
+      if (reason) reject(reason);
+      else suitable.push(repo);
+    }
+    run.counts.read = found.length;
+    run.counts.suitable = suitable.length;
+    update({ stage: 'inspect' });
+
+    const maxDeep = config.discovery.githubToken ? MAX_DEEP : MAX_DEEP_WITHOUT_TOKEN;
+    const waiting = shuffle(suitable);
+    let deep = 0;
+    const enough = () => run.counts.inspected >= MAX_INSPECTED || deep >= maxDeep || run.counts.kept >= ENOUGH_KEPT;
+    const refuse = (repo, reason) => {
+      reject(reason);
+      repositoriesCollection.save({ id: String(repo.id), fullName: repo.full_name, checkedAt: new Date().toISOString(), state: 'rejected', reason });
+    };
+
+    while (waiting.length > 0 && !enough()) {
+      const batch = [];
+      for (const repo of waiting.splice(0, READ_TOGETHER)) if (!(await checkedLately(repo))) batch.push(repo);
+      const early = await Promise.all(batch.map((repo) => readable(() => screenEarly(repo, request))));
+
+      for (const [index, repo] of batch.entries()) {
+        if (enough()) break;
+        run.counts.inspected += 1;
+        if (early[index].reason) {
+          refuse(repo, early[index].reason);
+          continue;
+        }
+        deep += 1;
+        update({});
+        const result = await readable(() => inspect(repo, request));
+        if (result.reason) {
+          refuse(repo, result.reason);
+        } else {
+          run.counts.kept += 1;
+          repositoriesCollection.save({
+            id: String(repo.id),
+            fullName: repo.full_name,
+            checkedAt: new Date().toISOString(),
+            key,
+            state: 'awaiting_sandbox',
+            ...result.repository,
+          });
+        }
+      }
+      update({});
+    }
+    update({ status: 'done', stage: 'done', finishedAt: new Date().toISOString() });
+  } catch (error) {
+    const code = error instanceof github.GitHubError ? error.code : 'FAILED';
+    logger.error('Open-source search stopped', { key, code, reason: error.name });
+    const retryAt = error.retryAfterSeconds ? new Date(Date.now() + error.retryAfterSeconds * 1000).toISOString() : null;
+    update({ status: 'failed', finishedAt: new Date().toISOString(), error: { code, retryAt } });
+  }
+}
+
+/** Runs the queries that have waited longest and merges what they return, without repeats. */
+async function findCandidates(request, run) {
+  const lastRun = discoveryCollection.get(QUERIES_ID)?.lastRun ?? {};
+  const found = new Map();
+  for (const query of nextQueries(buildQueries(request), lastRun, QUERIES_PER_RUN)) {
+    let page = await github.searchRepositories(query.q, 1);
+    run.counts.matching += page?.total_count ?? 0;
+    const pages = Math.min(5, Math.floor((page?.total_count ?? 0) / 100));
+    // GitHub has no random order, so a random page keeps later searches from returning the same ones.
+    const pick = 1 + Math.floor(Math.random() * Math.max(1, pages));
+    if (pick > 1) page = (await github.searchRepositories(query.q, pick)) ?? page;
+    for (const repo of page?.items ?? []) found.set(repo.id, repo);
+    // An incomplete answer is not counted as done, so the query soon gets another turn.
+    if (page && !page.incomplete_results) {
+      const latest = discoveryCollection.get(QUERIES_ID)?.lastRun ?? {};
+      discoveryCollection.save({ id: QUERIES_ID, lastRun: { ...latest, [query.key]: new Date().toISOString() } });
+    }
+  }
+  return [...found.values()];
+}
+
+async function checkedLately(repo) {
+  const id = String(repo.id);
+  await repositoriesCollection.load(id);
+  const known = repositoriesCollection.get(id);
+  return Boolean(known) && Date.now() - new Date(known.checkedAt) < RECHECK_MS;
+}
+
+/** One repository that cannot be read is left out; only a limit or a refused token ends the search. */
+async function readable(read) {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof github.GitHubError && !['RATE_LIMITED', 'TOKEN_REFUSED'].includes(error.code)) return { reason: 'could_not_read' };
+    throw error;
+  }
+}
+
+/** Reading plain files does not count against GitHub's request limit, so the commonest reasons come first. */
+const screenEarly = async (repo, request) =>
+  screenPackage(await github.readText(repo.full_name, 'HEAD', 'package.json'), request.roleId, repo);
+
+/** Steps 3 to 6 for one repository, all of it at one pinned commit. */
+async function inspect(repo, request) {
+  const commit = await github.getHeadCommit(repo.full_name, repo.default_branch);
+  if (!commit) return { reason: 'tree_incomplete' };
+
+  const pkg = screenPackage(await github.readText(repo.full_name, commit, 'package.json'), request.roleId, repo);
+  if (pkg.reason) return pkg;
+  const tree = screenTree(await github.getTree(repo.full_name, commit), pkg.package);
+  if (tree.reason) return tree;
+  const licenseId = repo.license.spdx_id;
+  if (!licenseTextMatches(licenseId, await github.readText(repo.full_name, commit, tree.licensePath))) return { reason: 'licence_text_differs' };
+
+  const merged = screenPullRequests(await github.listClosedPullRequests(repo.full_name));
+  if (merged.reason) return merged;
+
+  const facts = repositoryFacts(tree.files, pkg.package);
+  const level = repositoryDifficulty(facts);
+  const changes = [];
+  for (const pull of merged.pulls.slice(0, MAX_CHANGES_READ)) {
+    if (changes.length >= ENOUGH_CHANGES) break;
+    const size = measureChange(await github.listPullRequestFiles(repo.full_name, pull.number), request.roleId);
+    if (!size) continue;
+    changes.push({
+      ...size,
+      level: shownLevel(changeDifficulty(size), level),
+      source: { pull: pull.number, baseSha: pull.base?.sha ?? null, mergeSha: pull.merge_commit_sha, mergedAt: pull.merged_at },
+    });
+  }
+  if (changes.length === 0) return { reason: 'no_change_with_tests' };
+
+  return {
+    repository: {
+      description: plainText(repo.description, 220),
+      language: repo.language,
+      stars: repo.stargazers_count,
+      license: licenseId,
+      pushedAt: repo.pushed_at,
+      commit,
+      facts,
+      level,
+      changes,
+    },
+  };
+}
+
+/** A repository that was archived, removed or relicensed is retired from the list. */
+async function recheck(key) {
+  const old = repositoriesCollection
+    .filter((repo) => repo.key === key && repo.state === 'awaiting_sandbox' && Date.now() - new Date(repo.checkedAt) > RECHECK_MS)
+    .slice(0, 5);
+  for (const repo of old) {
+    const latest = await github.getRepository(repo.id);
+    const retired = !latest || latest.private || latest.archived || latest.license?.spdx_id !== repo.license;
+    repositoriesCollection.save({ ...repo, checkedAt: new Date().toISOString(), ...(retired && { state: 'retired' }) });
+  }
+}
+
+const isActive = (run) =>
+  ['queued', 'running'].includes(run.status) && Date.now() - new Date(run.updatedAt) < (run.status === 'queued' ? 10 * 60_000 : STALLED_MS);
+
+function toPublicRun(run) {
+  const { id, updatedAt, ...visible } = run;
+  // A restart cuts a search off; show that rather than an endless spinner.
+  const cutOff = ['queued', 'running'].includes(run.status) && !isActive(run);
+  return { ...visible, ...(cutOff && { status: 'failed', error: { code: 'INTERRUPTED', retryAt: null } }) };
+}
+
+function toPublicRepository(repo) {
+  return {
+    id: repo.id,
+    fullName: repo.fullName,
+    url: `https://github.com/${repo.fullName}`,
+    description: repo.description,
+    language: repo.language,
+    stars: repo.stars,
+    license: repo.license,
+    commit: repo.commit,
+    pushedAt: repo.pushedAt,
+    checkedAt: repo.checkedAt,
+    facts: repo.facts,
+    level: repo.level,
+    state: repo.state,
+    // Only sizes: a number, title or date would lead straight to the finished fix.
+    changes: repo.changes.map(({ level, files, lines, testFiles }) => ({ level, files, lines, testFiles })),
+  };
+}
+
+/** Text written by strangers: control and direction characters are removed. */
+function plainText(value, length) {
+  return (value ?? '').replaceAll(/[\p{Cc}\p{Cf}]/gu, ' ').replaceAll(/\s+/g, ' ').trim().slice(0, length);
+}
+
+function shuffle(items) {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[other]] = [copy[other], copy[index]];
+  }
+  return copy;
+}

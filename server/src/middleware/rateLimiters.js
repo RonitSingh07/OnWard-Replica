@@ -57,5 +57,8 @@ export const sessionLimiter = [
 /** Each sign-in makes requests to the provider, and is two requests to us. */
 export const authLimiter = limiter(120, 'Too many sign-in attempts. Please wait a minute.', { keyGenerator: addressKey });
 
+/** Each search uses the GitHub allowance that every student shares. */
+export const discoveryLimiter = limiter(6, 'Too many searches. Please wait a minute.');
+
 /** Restoring a lost record checks a signature and may write it back, so it is limited too. */
 export const restoreLimiter = limiter(120, 'Too many record requests. Please wait a minute.');

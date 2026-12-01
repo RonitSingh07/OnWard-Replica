@@ -17,7 +17,12 @@ export const loginsCollection = collection('logins', 'logins.json', { expiresAt:
 /** The files a student changed, one record per ticket. The original projects are never copied here. */
 export const workspacesCollection = collection('workspaces', 'workspaces.json');
 
-const all = [sessionsCollection, recordsCollection, usersCollection, loginsCollection, workspacesCollection];
+/** Public repositories that passed the checks (with `key`, e.g. "backend-developer:javascript"), and rejections. */
+export const repositoriesCollection = collection('repositories', 'repositories.json');
+/** The latest search per role and language, and when each search query last ran. */
+export const discoveryCollection = collection('discovery', 'discovery.json');
+
+const all = [repositoriesCollection, discoveryCollection, sessionsCollection, recordsCollection, usersCollection, loginsCollection, workspacesCollection];
 
 /** Resolves once everything saved so far is safely stored. */
 export function flushWrites(timeoutMs = 8_000) {

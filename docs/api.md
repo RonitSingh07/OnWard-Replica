@@ -75,6 +75,17 @@ nothing is overwritten and the reply is `409 FILE_CHANGED_ELSEWHERE`.
 
 Back to the original code. Chats, hints and test runs stay. Returns `{ "session": Session }`.
 
+### `GET /discovery?roleId=backend-developer&language=javascript`
+
+The latest open-source search and the repositories that passed its checks:
+`{ "configured": boolean, "run": Run | null, "repositories": Repository[] }`. Every repository is `awaiting_sandbox`: it was
+only read, never run. The pull request behind a change is never returned.
+
+### `POST /discovery`
+
+Signed-in only. `{ "roleId", "language" }`. Starts a background search and returns `202` with the same body as above.
+`409 SEARCHED_RECENTLY` within ten minutes of the last one, `409 DISCOVERY_NOT_CONFIGURED` without `GITHUB_DISCOVERY_TOKEN`.
+
 ### `GET /tasks`
 
 Signed-in only (`401 SIGN_IN_REQUIRED` for guests). `{ "tasks": Task[], "permanent": boolean }`: every ticket of the

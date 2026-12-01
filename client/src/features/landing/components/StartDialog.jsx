@@ -157,7 +157,7 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
         {roleApps.length > 0 && (
           <p className="dialog__role">
             {ticketCount} tickets across {roleApps.map((simulation) => simulation.name).join(', ')}. You get one at
-            random.
+            random. Or see <Link to="/open-source">real open-source projects</Link>.
           </p>
         )}
 

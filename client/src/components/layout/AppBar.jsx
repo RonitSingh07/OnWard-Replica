@@ -34,6 +34,14 @@ export default function AppBar({ session, note, children }) {
         <span className="flex-1" />
         {note && <span className="hidden text-xs text-faint md:inline">{note}</span>}
         {children}
+        {!session && (
+          <Link
+            to="/open-source"
+            className="flex h-8 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-paper-2 hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Open source
+          </Link>
+        )}
         {user && (
           <Link
             to="/tasks"

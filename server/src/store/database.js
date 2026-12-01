@@ -30,6 +30,7 @@ export async function connectDatabase() {
   await connected.command({ ping: 1 });
   await Promise.all([
     connected.collection('sessions').createIndex({ ownerId: 1 }),
+    connected.collection('repositories').createIndex({ key: 1 }),
     connected.collection('workspaces').createIndex({ ownerId: 1 }),
     connected.collection('logins').createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }),
   ]);

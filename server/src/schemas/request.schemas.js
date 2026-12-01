@@ -12,6 +12,11 @@ export const createSessionBody = z.object({
   roleId: z.enum(['frontend-developer', 'backend-developer']).default('backend-developer'),
 });
 
+export const discoveryRequest = z.object({
+  roleId: z.enum(['frontend-developer', 'backend-developer']),
+  language: z.enum(['javascript', 'typescript']),
+});
+
 export const chatMessageBody = z.object({
   message: z.string().trim().min(1, 'Message cannot be empty.').max(1000),
 });
