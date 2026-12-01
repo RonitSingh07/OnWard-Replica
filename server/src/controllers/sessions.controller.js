@@ -6,6 +6,7 @@
 import * as sessionService from '../services/session.service.js';
 import * as submissionService from '../services/submission.service.js';
 import { loadTickets } from '../services/auth/account.service.js';
+import { buildLocalCopy, copyId } from '../services/localCopy.service.js';
 import * as workspace from '../services/workspace.service.js';
 
 const { SESSION_STATUS } = sessionService;
@@ -54,6 +55,24 @@ export function saveFile(req, res) {
   const saved = workspace.writeFile(session, path, content, baseHash);
   sessionService.touchSession(session.id);
   res.json({ ...saved, savedAt: new Date().toISOString() });
+}
+
+export function downloadCopy(req, res) {
+  const { name, zip } = buildLocalCopy(requireInProgress(req.params.sessionId));
+  res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+  res.send(Buffer.from(zip));
+}
+
+export function readCopyState(req, res) {
+  const session = requireInProgress(req.params.sessionId);
+  res.set('Cache-Control', 'no-store').json({ copy: copyId(session.id), files: workspace.listHashes(session.id), taken: workspace.takenFrom(session.id, req.valid.query.download) });
+}
+
+export function importCopy(req, res) {
+  const session = requireInProgress(req.params.sessionId);
+  const result = workspace.importFiles(session, req.valid.body.download, req.valid.body.files);
+  sessionService.touchSession(session.id);
+  res.status(201).json({ ...result, files: workspace.listFiles(session.id), savedAt: new Date().toISOString() });
 }
 
 export async function runTests(req, res) {

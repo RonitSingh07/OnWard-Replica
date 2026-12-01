@@ -37,6 +37,15 @@ export const teammateMessageBody = z.object({
   requestHint: z.boolean().default(false),
 });
 
+export const copyQuery = z.object({ download: z.string().regex(/^[0-9a-f]{16}$/) });
+
+export const importBody = copyQuery.extend({
+  files: z
+    .array(z.object({ path: filePath, content: z.string(), baseHash: z.string().regex(/^([0-9a-f]{16})?$/) }))
+    .min(1, 'Choose at least one file.')
+    .max(200, 'At most 200 files can be imported at once.'),
+});
+
 export const filePathQuery = z.object({
   path: filePath,
 });

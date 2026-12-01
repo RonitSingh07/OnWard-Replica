@@ -71,6 +71,18 @@ Only `.js`, `.json` and `.md` files up to 200 KB. Returns
 `baseHash` (optional) is the `hash` the edit started from. If the file changed since,
 nothing is overwritten and the reply is `409 FILE_CHANGED_ELSEWHERE`.
 
+### `GET /sessions/:sessionId/local-copy`
+
+The workspace as a `.zip` for VS Code or another editor: the project with the student's changes, `ONWARD-TICKET.md`, and a note (`.onward/copy.json`) with a hash of every file. Hidden tests and solutions are not in it.
+
+### `GET /sessions/:sessionId/local-copy/state?download=0123456789abcdef`
+
+What the import compares with: which ticket the copy must belong to, the current hash of every file, and what was already imported from that download.
+
+### `POST /sessions/:sessionId/local-copy`
+
+Takes over files from a copy: `{ "download", "files": [{ "path", "content", "baseHash" }] }`. `baseHash` is the hash of the file on OnWard that the student saw, or empty for a new file. Either every file is written or none: if one changed on OnWard in the meantime the answer is `409 FILE_CHANGED_ELSEWHERE`. Paths, file types and sizes follow the same rules as the editor. Nothing is run; the tests still only run in the server's sandbox.
+
 ### `DELETE /sessions/:sessionId/workspace`
 
 Back to the original code. Chats, hints and test runs stay. Returns `{ "session": Session }`.
@@ -85,7 +97,7 @@ hidden checks and, when signed in, the student's own `session` on it. The pull r
 ### `POST /discovery`
 
 Signed-in only. `{ "roleId", "language" }`. Starts a background search and returns `202` with the same body as above.
-`409 SEARCHED_RECENTLY` within ten minutes of the last one, `409 DISCOVERY_NOT_CONFIGURED` without `GITHUB_DISCOVERY_TOKEN`.
+`409 SEARCHED_RECENTLY` within ten minutes of the last one, `409 POOL_FULL` when 15 tickets are ready, `409 DISCOVERY_NOT_CONFIGURED` without `GITHUB_DISCOVERY_TOKEN`.
 
 ### `GET /discovery/ready`
 

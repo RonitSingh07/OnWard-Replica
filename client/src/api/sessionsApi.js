@@ -1,4 +1,4 @@
-import { request } from './httpClient.js';
+import { download, request } from './httpClient.js';
 
 const sessionPath = (sessionId) => `/sessions/${encodeURIComponent(sessionId)}`;
 
@@ -16,6 +16,13 @@ export const sessionsApi = {
     request('PUT', `${sessionPath(sessionId)}/files/content`, { path, content, baseHash }),
   /** Back to the original code. Chats, hints and test runs stay. */
   resetWork: (sessionId) => request('DELETE', `${sessionPath(sessionId)}/workspace`),
+
+  /** The ticket as a .zip for VS Code. */
+  downloadCopy: (sessionId) => download(`${sessionPath(sessionId)}/local-copy`),
+  /** Which copy belongs to this ticket, and the hash of every file now. */
+  copyState: (sessionId, download) => request('GET', `${sessionPath(sessionId)}/local-copy/state?download=${encodeURIComponent(download)}`),
+  /** All files or none: `baseHash` is the version each one replaces ('' for a new file). */
+  importCopy: (sessionId, download, files) => request('POST', `${sessionPath(sessionId)}/local-copy`, { download, files }),
 
   runTests: (sessionId) => request('POST', `${sessionPath(sessionId)}/test-runs`),
   askTeammate: (sessionId, { teammate, message, filePath, requestHint }) =>

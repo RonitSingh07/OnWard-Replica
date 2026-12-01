@@ -8,6 +8,7 @@ import { pathForSession } from '../../lib/sessionRoutes.js';
 import BottomPanel from './components/BottomPanel.jsx';
 import ConflictBanner from './components/ConflictBanner.jsx';
 import EditorArea from './components/EditorArea.jsx';
+import LocalCopyDialog from './components/LocalCopyDialog.jsx';
 import LeftPanel, { ActivityBar } from './components/LeftPanel.jsx';
 import ManagerChat from './components/ManagerChat.jsx';
 import ProblemsList from './components/ProblemsList.jsx';
@@ -69,6 +70,7 @@ function Codespace({ session, onSessionChange }) {
   const [testing, setTesting] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
   const [shownReview, setShownReview] = useState(null);
 
   // Docked columns open by default on wide screens; drawers start closed on narrow ones.
@@ -285,6 +287,7 @@ function Codespace({ session, onSessionChange }) {
         onToggleFiles={() => setLeftOpen((open) => !open)}
         onOpenTask={() => showLeft('task')}
         onToggleTeam={toggleTeam}
+        onOpenLocal={() => setLocalOpen(true)}
         onRunTests={() => runTests()}
         onSubmit={() => setSubmitting(true)}
       />
@@ -406,6 +409,26 @@ function Codespace({ session, onSessionChange }) {
           />
         )}
       </div>
+
+      {localOpen && (
+        <LocalCopyDialog
+          sessionId={session.id}
+          blocked={Boolean(files.conflict)}
+          saveAll={files.saveAll}
+          onImport={files.importFiles}
+          onImported={(paths) => {
+            // The last result was for the code before the import.
+            setTestResult(null);
+            setTestSource(null);
+            if (paths[0]) files.openFile(paths[0]);
+          }}
+          onRunTests={() => {
+            setLocalOpen(false);
+            runTests();
+          }}
+          onClose={() => setLocalOpen(false)}
+        />
+      )}
 
       {submitting && (
         <SubmitDialog

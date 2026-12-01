@@ -18,6 +18,8 @@ export function createApp() {
   if (config.nodeEnv === 'production') app.set('trust proxy', 1);
   app.use(securityHeaders({ https: config.nodeEnv === 'production' }));
   app.use(cors({ origin: config.clientOrigin }));
+  // An import holds every changed file of a ticket (at most 2 MB of them).
+  app.use('/api/sessions/:sessionId/local-copy', express.json({ limit: '3mb' }));
   app.use(express.json({ limit: '300kb' }));
 
   app.use('/api', apiRouter);

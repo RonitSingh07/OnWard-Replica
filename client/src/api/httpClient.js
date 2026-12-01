@@ -87,6 +87,22 @@ export async function request(method, path, body) {
   }
 }
 
+/** A file from the API, with the name the server gives it. */
+export async function download(path) {
+  const slow = trackSlow();
+  try {
+    const response = await fetchWithRetry('GET', path, undefined, slow.retrying);
+    if (!response.ok) {
+      const { code = 'UNKNOWN_ERROR', message = 'The file could not be downloaded.' } = (await response.json().catch(() => ({}))).error ?? {};
+      throw new ApiError(response.status, code, message);
+    }
+    const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'onward-ticket.zip';
+    return { name, blob: await response.blob() };
+  } finally {
+    slow.done();
+  }
+}
+
 async function fetchWithRetry(method, path, body, onRetry) {
   for (let attempt = 0; ; attempt += 1) {
     let response = null;

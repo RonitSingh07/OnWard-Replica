@@ -5,8 +5,10 @@ import { aiLimiter, sessionLimiter, testRunLimiter } from '../middleware/rateLim
 import { validate } from '../middleware/validate.js';
 import {
   chatMessageBody,
+  copyQuery,
   createSessionBody,
   filePathQuery,
+  importBody,
   saveFileBody,
   teammateMessageBody,
 } from '../schemas/request.schemas.js';
@@ -26,6 +28,9 @@ sessionsRouter.delete('/:sessionId/workspace', controller.resetWork);
 
 sessionsRouter.get('/:sessionId/files', controller.listFiles);
 sessionsRouter.get('/:sessionId/files/content', validate('query', filePathQuery), controller.readFile);
+sessionsRouter.get('/:sessionId/local-copy', controller.downloadCopy);
+sessionsRouter.get('/:sessionId/local-copy/state', validate('query', copyQuery), controller.readCopyState);
+sessionsRouter.post('/:sessionId/local-copy', validate('body', importBody), controller.importCopy);
 sessionsRouter.put('/:sessionId/files/content', validate('body', saveFileBody), controller.saveFile);
 
 sessionsRouter.post('/:sessionId/test-runs', testRunLimiter, controller.runTests);

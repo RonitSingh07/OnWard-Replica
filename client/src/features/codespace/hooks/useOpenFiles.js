@@ -156,6 +156,20 @@ export function useOpenFiles(sessionId, { initialPath, onSaved } = {}) {
     [sessionId, enqueue, reloadTabs, showConflict],
   );
 
+  /** Takes over files that were changed on the student's computer. */
+  const importFiles = useCallback(
+    (download, incoming) =>
+      enqueue(async () => {
+        const result = await sessionsApi.importCopy(sessionId, download, incoming);
+        setFiles(result.files);
+        await reloadTabs(tabsRef.current.map((tab) => tab.path));
+        setError(null);
+        onSavedRef.current?.();
+        return result;
+      }),
+    [sessionId, enqueue, reloadTabs],
+  );
+
   const openFile = useCallback(
     async (path) => {
       if (tabsRef.current.some((tab) => tab.path === path)) {
@@ -271,6 +285,7 @@ export function useOpenFiles(sessionId, { initialPath, onSaved } = {}) {
     conflict,
     resolveConflict,
     resetFiles,
+    importFiles,
     saving,
     dirtyCount,
     error,

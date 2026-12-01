@@ -1,4 +1,4 @@
-import { Check, CircleAlert, FlaskConical, Loader2, PanelLeft, Send, Users } from 'lucide-react';
+import { Check, CircleAlert, CodeXml, FlaskConical, Loader2, PanelLeft, Send, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Mark from '../../../components/brand/Mark.jsx';
 import { ROLES } from '../../../lib/constants.js';
@@ -21,6 +21,7 @@ export default function TopBar({
   onToggleFiles,
   onOpenTask,
   onToggleTeam,
+  onOpenLocal,
   onRunTests,
   onSubmit,
 }) {
@@ -82,6 +83,17 @@ export default function TopBar({
           <FlaskConical className="size-3.5" aria-hidden />
         )}
         Run tests
+      </button>
+
+      <button
+        type="button"
+        onClick={onOpenLocal}
+        title="Continue in VS Code, or import your work"
+        aria-label="VS Code: download or import"
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-ink-3 px-2 text-[13px] hover:border-faint sm:px-2.5 focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <CodeXml className="size-3.5" aria-hidden />
+        <span className="hidden sm:inline">VS Code</span>
       </button>
 
       <IconButton label={teamOpen ? 'Hide the team' : 'Show the team'} pressed={teamOpen} onClick={onToggleTeam}>
