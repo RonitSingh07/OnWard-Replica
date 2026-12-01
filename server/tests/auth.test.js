@@ -189,7 +189,7 @@ test('only its account can use a ticket, on every session route', async () => {
 
   const routes = [
     ['GET', ''], ['POST', '/manager/messages'], ['POST', '/workspace'], ['GET', '/files'], ['GET', '/files/content?path=a.js'],
-    ['PUT', '/files/content'], ['GET', '/solution'], ['POST', '/test-runs'], ['POST', '/teammate/messages'],
+    ['PUT', '/files/content'], ['POST', '/test-runs'], ['POST', '/teammate/messages'],
     ['GET', '/changes'], ['POST', '/reviews'], ['POST', '/submission'],
   ];
   for (const cookie of [other, undefined]) {

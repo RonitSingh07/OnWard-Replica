@@ -1,0 +1,1 @@
+module.exports = require('./fill.cjs')('module', { createRequire: () => globalThis.__onwardMissing('require'), builtinModules: [], isMainThread: true, parentPort: null, threadId: 0, workerData: null });

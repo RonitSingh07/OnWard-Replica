@@ -14,7 +14,6 @@ import ProblemsList from './components/ProblemsList.jsx';
 import ProjectExplorer from './components/ProjectExplorer.jsx';
 import ReviewView from './components/ReviewView.jsx';
 import SidePanel from './components/SidePanel.jsx';
-import SolutionPanel from './components/SolutionPanel.jsx';
 import SubmitDialog from './components/SubmitDialog.jsx';
 import TaskPanel from './components/TaskPanel.jsx';
 import TeamSidebar from './components/TeamSidebar.jsx';
@@ -92,7 +91,7 @@ function Codespace({ session, onSessionChange }) {
     readFile: async (path) => (await sessionsApi.readFile(session.id, path)).content,
     openFile: (path) => files.openFile(path),
     listChanges: refreshChanges,
-  }, session?.simulationId);
+  }, session.source ? session.simulationName.split('/').pop() : session.simulationId);
 
   async function runTests({ fromTerminal = false } = {}) {
     if (testing) return;
@@ -331,6 +330,7 @@ function Codespace({ session, onSessionChange }) {
             task={
               <TaskPanel
                 ticket={session.ticket}
+                source={session.source}
                 lastReview={lastReview}
                 onOpenFile={openFileFromPanel}
                 onAskManager={() => setLeftView('manager')}
@@ -340,15 +340,6 @@ function Codespace({ session, onSessionChange }) {
               />
             }
             manager={<ManagerChat session={session} onSessionChange={onSessionChange} />}
-            solution={
-              <SolutionPanel
-                sessionId={session.id}
-                testing={testing}
-                onApply={files.replaceFile}
-                onRunTests={() => runTests()}
-                onSubmit={() => setSubmitting(true)}
-              />
-            }
           />
         </SidePanel>
 

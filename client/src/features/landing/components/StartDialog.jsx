@@ -1,6 +1,7 @@
-import { PanelsTopLeft, Server, X } from 'lucide-react';
+import { GitBranch, PanelsTopLeft, Server, SquareTerminal, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { discoveryApi } from '../../../api/discoveryApi.js';
 import { sessionsApi } from '../../../api/sessionsApi.js';
 import { tasksApi } from '../../../api/tasksApi.js';
 import { simulationsApi } from '../../../api/simulationsApi.js';
@@ -19,17 +20,29 @@ const ROLE_OPTIONS = [
   { id: 'backend-developer', title: 'Backend developer', line: 'APIs, business rules, data', Icon: Server },
 ];
 
+const SOURCE_OPTIONS = [
+  { id: 'onward', title: 'OnWard tasks', line: 'Our own apps, with planned tickets', Icon: SquareTerminal },
+  { id: 'open-source', title: 'Open source', line: 'Real past bugs in GitHub projects', Icon: GitBranch },
+];
+const LANGUAGES = [
+  { id: 'javascript', label: 'JavaScript' },
+  { id: 'typescript', label: 'TypeScript' },
+];
+
 /**
- * The start form, in a native <dialog> so focus and Escape work for free. Guests pick a role and
- * difficulty and go, with an optional name for the record. Signed in, the account's name is used.
+ * The start form, in a native <dialog> so focus and Escape work for free. Guests pick where the task comes
+ * from, a role and a difficulty (and a language for open source) and go, with an optional name for the record. Signed in, the account's name is used.
  */
-export default function StartDialog({ open, initialDifficulty = 'easy', initialRole, onClose }) {
+export default function StartDialog({ open, initialDifficulty = 'easy', initialRole, initialSource = 'onward', onClose }) {
   const dialogRef = useRef(null);
   const navigate = useNavigate();
   const { user } = useProfile();
   const [studentName, setStudentName] = useState('');
   const [difficulty, setDifficulty] = useState('easy');
   const [roleId, setRoleId] = useState(initialRole ?? 'frontend-developer');
+  const [source, setSource] = useState(initialSource);
+  const [language, setLanguage] = useState('typescript');
+  const [ready, setReady] = useState(null);
   const [simulations, setSimulations] = useState([]);
   const [unfinished, setUnfinished] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -39,11 +52,21 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
     const dialog = dialogRef.current;
     if (open && !dialog.open) {
       setDifficulty(initialDifficulty);
-      setRoleId(initialRole ?? 'frontend-developer');
+      setRoleId(initialRole ?? (initialSource === 'open-source' ? 'backend-developer' : 'frontend-developer'));
+      setSource(initialSource);
+      setError(null);
       dialog.showModal();
     }
     if (!open && dialog.open) dialog.close();
-  }, [open, initialDifficulty, initialRole]);
+  }, [open, initialDifficulty, initialRole, initialSource]);
+
+  useEffect(() => {
+    if (!open || source !== 'open-source') return;
+    discoveryApi
+      .ready()
+      .then((data) => setReady(data.ready))
+      .catch(() => setReady(null));
+  }, [open, source]);
 
   // The codebase names are a nice-to-have; the form works without them.
   useEffect(() => {
@@ -65,13 +88,20 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
   const roleApps = simulations.filter((simulation) => simulation.roleId === roleId);
   const ticketCount = roleApps.reduce((total, simulation) => total + simulation.issueCount, 0);
 
+  const openSource = source === 'open-source';
+  // Null until known, so nothing is disabled on a guess.
+  const readyHere = openSource && ready ? (ready[roleId]?.[language] ?? { easy: 0, medium: 0, hard: 0 }) : null;
+  const noneReady = readyHere !== null && readyHere[difficulty] === 0;
+
   async function handleSubmit(event) {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
     try {
       const name = studentName.trim().length >= 2 ? studentName.trim() : 'Guest';
-      const { session } = await sessionsApi.create({ studentName: name, difficulty, roleId });
+      const { session } = openSource
+        ? await discoveryApi.startAny({ studentName: name, difficulty, roleId, language })
+        : await sessionsApi.create({ studentName: name, difficulty, roleId });
       navigate(pathForSession(session));
     } catch (createError) {
       setError(createError);
@@ -121,6 +151,22 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
         )}
 
         <fieldset className="choice">
+          <legend className="field__label">Tasks from</legend>
+          <div className="rolepick">
+            {SOURCE_OPTIONS.map(({ id, title, line, Icon }) => (
+              <label key={id} className="rolepick__option">
+                <input type="radio" name="source" value={id} checked={source === id} onChange={() => setSource(id)} />
+                <span className="rolepick__card">
+                  <Icon aria-hidden="true" />
+                  <span className="rolepick__title">{title}</span>
+                  <span className="rolepick__line">{line}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="choice">
           <legend className="field__label">Role</legend>
           <div className="rolepick">
             {ROLE_OPTIONS.map(({ id, title, line, Icon }) => (
@@ -136,6 +182,26 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
           </div>
         </fieldset>
 
+        {openSource && (
+          <fieldset className="choice">
+            <legend className="field__label">Language</legend>
+            <div className="segmented">
+              {LANGUAGES.map((option) => (
+                <label key={option.id} className="segmented__option">
+                  <input
+                    type="radio"
+                    name="language"
+                    value={option.id}
+                    checked={language === option.id}
+                    onChange={() => setLanguage(option.id)}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
         <fieldset className="choice">
           <legend className="field__label">Difficulty</legend>
           <div className="segmented">
@@ -148,16 +214,28 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
                   checked={difficulty === option.id}
                   onChange={() => setDifficulty(option.id)}
                 />
-                <span>{option.label}</span>
+                <span>
+                  {option.label}
+                  {readyHere && <small> ({readyHere[option.id]})</small>}
+                </span>
               </label>
             ))}
           </div>
         </fieldset>
 
-        {roleApps.length > 0 && (
+        {openSource && (
+          <p className="dialog__role" aria-live="polite">
+            {noneReady
+              ? 'Nothing is ready for this choice yet. Pick a difficulty with a number above 0, or another language.'
+              : 'You get a real bug from a GitHub project, with hidden checks. You work on a copy.'}{' '}
+            <Link to="/open-source">See all projects</Link>.
+          </p>
+        )}
+
+        {!openSource && roleApps.length > 0 && (
           <p className="dialog__role">
             {ticketCount} tickets across {roleApps.map((simulation) => simulation.name).join(', ')}. You get one at
-            random. Or see <Link to="/open-source">real open-source projects</Link>.
+            random.
           </p>
         )}
 
@@ -167,8 +245,8 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
           </p>
         )}
 
-        <button type="submit" className="key key--primary key--wide" disabled={submitting}>
-          {submitting ? 'Writing your ticket…' : 'Get my ticket'}
+        <button type="submit" className="key key--primary key--wide" disabled={submitting || noneReady}>
+          {submitting ? (openSource ? 'Fetching the project…' : 'Writing your ticket…') : 'Get my ticket'}
         </button>
         {!user && (
           <button

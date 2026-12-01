@@ -13,6 +13,7 @@ const SUBMISSION_STEPS = [
 /** The assigned ticket, always one click away, with a route back to the manager. */
 export default function TaskPanel({
   ticket,
+  source,
   lastReview,
   onOpenFile,
   onAskManager,
@@ -32,6 +33,16 @@ export default function TaskPanel({
         </div>
         <h2 className="font-display text-lg font-semibold leading-snug tracking-tight text-ink">{ticket.title}</h2>
       </header>
+
+      {source && (
+        <p className="text-xs text-muted">
+          From{' '}
+          <a href={source.url} target="_blank" rel="noreferrer" className="rounded-sm underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+            {source.fullName}
+          </a>
+          , {source.license} licence. Your changes stay in OnWard.
+        </p>
+      )}
 
       <Section title="Business context">
         <p>{ticket.businessImpact}</p>

@@ -1,17 +1,20 @@
 /**
  * Finds public repositories for a role and language, in the background:
  *
- *   search GitHub ─▶ metadata and theme ─▶ package.json ─▶ files and licence ─▶ merged pull requests ─▶ kept
+ *   search GitHub ─▶ metadata and theme ─▶ package.json ─▶ files and licence ─▶ merged pull requests ─▶ sandbox ─▶ kept
  *
- * A kept repository holds measured candidate changes. None of them is a ticket yet: they must first run
- * in an isolated sandbox. The pull request behind a change is the answer, so it never leaves the server.
+ * A repository is kept when at least one past fix was proven in the sandbox (see opensource/check.js); each of
+ * those is a ticket. The pull request behind it is the answer, so it never leaves the server.
  */
 
 import { config } from '../../config/env.js';
 import { AppError } from '../../lib/AppError.js';
 import { logger } from '../../lib/logger.js';
 import { loading } from '../../middleware/storage.js';
+import { loadTickets } from '../auth/account.service.js';
 import { discoveryCollection, repositoriesCollection } from '../../store/index.js';
+import { splitChange } from '../opensource/check.js';
+import { loadTicketsFor, prepareTicket, sessionOn, toPublicTicket } from '../opensource/tickets.service.js';
 import { changeDifficulty, measureChange, repositoryDifficulty, repositoryFacts, shownLevel } from './classify.js';
 import * as github from './githubClient.js';
 import { buildQueries, nextQueries } from './queries.js';
@@ -20,15 +23,20 @@ import { licenseTextMatches, screenMetadata, screenPackage, screenPullRequests, 
 const DAY = 86_400_000;
 const RECHECK_MS = 7 * DAY;
 const COOLDOWN_MS = 10 * 60_000;
-const STALLED_MS = 2 * 60_000;
+const STALLED_MS = 9 * 60_000;
+// Checking runs code, so a search stops taking on more work after this long.
+const BUDGET_MS = 5 * 60_000;
+const ENOUGH_TICKETS = 2;
+const NEEDS_MORE =
+  /\b(vi|jest)\.(mock|doMock|unstable_mockModule|useFakeTimers)\(|@testing-library|@vue\/test-utils|enzyme|react-dom|jsdom|happy-dom|supertest|playwright|puppeteer|cypress|child_process|\b(createServer|listen)\(|\bfs(\/promises)?['"]|fastify|toMatch(Inline)?Snapshot|proxyquire|sinon|\bnock\b|\bt\.(same|match)\(|from ['"](ava|tap|tape|uvu)/;
 const QUERIES_PER_RUN = 3;
 // Reading one file is cheap; reading the tree and the history is not.
-const MAX_INSPECTED = 48;
-const MAX_DEEP = 20;
+const MAX_INSPECTED = 30;
+const MAX_DEEP = 10;
 const MAX_DEEP_WITHOUT_TOKEN = 2;
-const READ_TOGETHER = 4;
-const ENOUGH_KEPT = 4;
-const MAX_CHANGES_READ = 8;
+const READ_TOGETHER = 6;
+const ENOUGH_KEPT = 3;
+const MAX_CHANGES_READ = 10;
 const ENOUGH_CHANGES = 4;
 
 const keyOf = ({ roleId, language }) => `${roleId}:${language}`;
@@ -41,17 +49,22 @@ const isConfigured = () => config.discovery.githubToken.length > 0 || config.nod
 // One search at a time on this server; the others wait in line.
 let line = Promise.resolve();
 
-export async function getDiscovery(request) {
+export async function getDiscovery(request, user = null) {
   const key = keyOf(request);
   await loading(() => Promise.all([discoveryCollection.load(runId(key)), repositoriesCollection.loadWhere('key', key)]));
+  const tickets = await loadTicketsFor(key);
+  if (user) await loadTickets(user.id);
+  const ticketsOf = (repo) =>
+    tickets.filter((ticket) => ticket.repositoryId === repo.id).map((ticket) => toPublicTicket(ticket, user && sessionOn(ticket.id, user.id)));
   const run = discoveryCollection.get(runId(key));
   return {
     configured: isConfigured(),
     run: run && toPublicRun(run),
     repositories: repositoriesCollection
-      .filter((repo) => repo.key === key && repo.state === 'awaiting_sandbox')
+      .filter((repo) => repo.key === key && repo.state === 'ready')
       .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))
-      .map(toPublicRepository),
+      .map((repo) => toPublicRepository(repo, ticketsOf(repo)))
+      .filter((repo) => repo.tickets.length > 0),
   };
 }
 
@@ -79,7 +92,7 @@ export async function startDiscovery(request) {
     updatedAt: now,
     finishedAt: null,
     error: null,
-    counts: { matching: 0, read: 0, suitable: 0, inspected: 0, kept: 0 },
+    counts: { matching: 0, read: 0, suitable: 0, inspected: 0, checked: 0, kept: 0 },
     rejections: {},
   });
   line = line.then(() => search(request, key, run)).catch(() => {});
@@ -109,9 +122,12 @@ async function search(request, key, run) {
     update({ stage: 'inspect' });
 
     const maxDeep = config.discovery.githubToken ? MAX_DEEP : MAX_DEEP_WITHOUT_TOKEN;
-    const waiting = shuffle(suitable);
+    // Repositories found before there was a sandbox are checked first.
+    const waiting = [...(await findUnchecked(key)), ...shuffle(suitable)];
+    const stopAt = Date.now() + BUDGET_MS;
     let deep = 0;
-    const enough = () => run.counts.inspected >= MAX_INSPECTED || deep >= maxDeep || run.counts.kept >= ENOUGH_KEPT;
+    const enough = () =>
+      Date.now() > stopAt || run.counts.inspected >= MAX_INSPECTED || deep >= maxDeep || run.counts.kept >= ENOUGH_KEPT;
     const refuse = (repo, reason) => {
       reject(reason);
       repositoriesCollection.save({ id: String(repo.id), fullName: repo.full_name, checkedAt: new Date().toISOString(), state: 'rejected', reason });
@@ -131,7 +147,8 @@ async function search(request, key, run) {
         }
         deep += 1;
         update({});
-        const result = await readable(() => inspect(repo, request));
+        let result = await readable(() => inspect(repo, request));
+        if (!result.reason) result = await readable(() => proveChanges(repo, key, result, update, run));
         if (result.reason) {
           refuse(repo, result.reason);
         } else {
@@ -141,12 +158,12 @@ async function search(request, key, run) {
             fullName: repo.full_name,
             checkedAt: new Date().toISOString(),
             key,
-            state: 'awaiting_sandbox',
+            state: 'ready',
             ...result.repository,
           });
         }
       }
-      update({});
+      update({ stage: 'inspect' });
     }
     update({ status: 'done', stage: 'done', finishedAt: new Date().toISOString() });
   } catch (error) {
@@ -182,7 +199,7 @@ async function checkedLately(repo) {
   const id = String(repo.id);
   await repositoriesCollection.load(id);
   const known = repositoriesCollection.get(id);
-  return Boolean(known) && Date.now() - new Date(known.checkedAt) < RECHECK_MS;
+  return Boolean(known) && known.state !== 'awaiting_sandbox' && Date.now() - new Date(known.checkedAt) < RECHECK_MS;
 }
 
 /** One repository that cannot be read is left out; only a limit or a refused token ends the search. */
@@ -216,20 +233,18 @@ async function inspect(repo, request) {
 
   const facts = repositoryFacts(tree.files, pkg.package);
   const level = repositoryDifficulty(facts);
-  const changes = [];
+  const candidates = [];
   for (const pull of merged.pulls.slice(0, MAX_CHANGES_READ)) {
-    if (changes.length >= ENOUGH_CHANGES) break;
-    const size = measureChange(await github.listPullRequestFiles(repo.full_name, pull.number), request.roleId);
+    if (candidates.length >= ENOUGH_CHANGES) break;
+    const files = await github.listPullRequestFiles(repo.full_name, pull.number);
+    const size = measureChange(files, request.roleId);
     if (!size) continue;
-    changes.push({
-      ...size,
-      level: shownLevel(changeDifficulty(size), level),
-      source: { pull: pull.number, baseSha: pull.base?.sha ?? null, mergeSha: pull.merge_commit_sha, mergedAt: pull.merged_at },
-    });
+    candidates.push({ pull, files, size, level: shownLevel(changeDifficulty(size), level) });
   }
-  if (changes.length === 0) return { reason: 'no_change_with_tests' };
+  if (candidates.length === 0) return { reason: 'no_change_with_tests' };
 
   return {
+    candidates,
     repository: {
       description: plainText(repo.description, 220),
       language: repo.language,
@@ -239,15 +254,53 @@ async function inspect(repo, request) {
       commit,
       facts,
       level,
-      changes,
     },
   };
+}
+
+/** Runs the candidate changes in the sandbox until there are enough tickets. */
+async function proveChanges(repo, key, { candidates, repository }, update, run) {
+  let ready = 0;
+  for (const { pull, files, level } of candidates) {
+    if (ready >= ENOUGH_TICKETS) break;
+    if (!(await suitsSandbox(repo.full_name, pull, files))) continue;
+    run.counts.checked += 1;
+    update({ stage: 'sandbox' });
+    const { ticket } = await prepareTicket({
+      repository: { id: String(repo.id), fullName: repo.full_name, license: repository.license },
+      key,
+      pull,
+      files,
+      level,
+    });
+    if (ticket) ready += 1;
+  }
+  return ready > 0 ? { repository } : { reason: 'no_fix_proven' };
+}
+
+/** Reads the tests first: ones that need a browser, a server or replaced modules cannot run, so they are not downloaded. */
+async function suitsSandbox(fullName, pull, files) {
+  for (const path of splitChange(files)?.testPaths ?? []) {
+    const text = await github.readText(fullName, pull.merge_commit_sha, path);
+    if (text === null || NEEDS_MORE.test(text)) return false;
+  }
+  return splitChange(files) !== null;
+}
+
+async function findUnchecked(key) {
+  const old = repositoriesCollection.filter((repo) => repo.key === key && repo.state === 'awaiting_sandbox').slice(0, 6);
+  const found = [];
+  for (const repo of old) {
+    const latest = await github.getRepository(repo.id);
+    if (latest && !latest.archived && latest.license?.spdx_id === repo.license) found.push(latest);
+  }
+  return found;
 }
 
 /** A repository that was archived, removed or relicensed is retired from the list. */
 async function recheck(key) {
   const old = repositoriesCollection
-    .filter((repo) => repo.key === key && repo.state === 'awaiting_sandbox' && Date.now() - new Date(repo.checkedAt) > RECHECK_MS)
+    .filter((repo) => repo.key === key && repo.state === 'ready' && Date.now() - new Date(repo.checkedAt) > RECHECK_MS)
     .slice(0, 5);
   for (const repo of old) {
     const latest = await github.getRepository(repo.id);
@@ -266,7 +319,7 @@ function toPublicRun(run) {
   return { ...visible, ...(cutOff && { status: 'failed', error: { code: 'INTERRUPTED', retryAt: null } }) };
 }
 
-function toPublicRepository(repo) {
+function toPublicRepository(repo, tickets) {
   return {
     id: repo.id,
     fullName: repo.fullName,
@@ -281,8 +334,7 @@ function toPublicRepository(repo) {
     facts: repo.facts,
     level: repo.level,
     state: repo.state,
-    // Only sizes: a number, title or date would lead straight to the finished fix.
-    changes: repo.changes.map(({ level, files, lines, testFiles }) => ({ level, files, lines, testFiles })),
+    tickets,
   };
 }
 

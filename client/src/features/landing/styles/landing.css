@@ -1378,6 +1378,24 @@
 .rgrid > li {
   display: grid;
 }
+.rgrid--three {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.rgrid--three .rcard {
+  grid-template-rows: 1fr;
+}
+.rgrid--three .rcard__body {
+  padding: var(--space-lg);
+}
+.rgrid__more {
+  margin-top: var(--space-md);
+  text-decoration: none;
+}
+.key--second {
+  min-height: 56px;
+  padding-inline: var(--space-lg);
+  font-size: var(--text-md);
+}
 .rcard {
   display: grid;
   grid-template-rows: auto 1fr;

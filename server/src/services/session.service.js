@@ -12,6 +12,7 @@ import * as manager from './ai/manager.service.js';
 import { suggestedQuestions } from './ai/questionBank.js';
 import * as teammate from './ai/teammate.service.js';
 import * as workspace from './workspace.service.js';
+import * as openSource from './opensource/tickets.service.js';
 
 const BREAK_MS = 10 * 60 * 1000;
 
@@ -26,7 +27,41 @@ export async function createSession({ studentName, difficulty, roleId }, user = 
   const { simulationId, issue } = issueCatalog.pickTicket(roleId, difficulty, user ? ticketsSeenBy(user.id) : undefined);
   const simulationName = issueCatalog.getSimulationName(simulationId);
   const ticket = await manager.writeTicket({ simulationName, publicIssue: issueCatalog.toPublicIssue(issue) });
+  return newSession({ roleId, simulationId, simulationName, issueId: issue.id, ticket }, user, studentName);
+}
 
+/** Work on an open-source ticket. A signed-in student continues work that was begun; a guest keeps the link, as before. */
+export async function openSourceSession(ticketId, user, studentName = 'Guest') {
+  let ticket = await openSource.loadTicket(ticketId);
+  const begun = user && openSource.sessionOn(ticketId, user.id);
+  if (begun && begun.status !== SESSION_STATUS.SUBMITTED) return begun;
+  ticket = await openSource.improveText(ticket);
+  return newSession(
+    {
+      roleId: ticket.roleId,
+      simulationId: ticket.id,
+      simulationName: ticket.fullName,
+      issueId: openSource.issueId(ticket.id),
+      ticket: openSource.toSessionTicket(ticket),
+      // Credit and licence of the project the student works on.
+      source: { fullName: ticket.fullName, url: `https://github.com/${ticket.fullName}`, license: ticket.license },
+    },
+    user,
+    studentName,
+  );
+}
+
+/** An open-source ticket for a role, language and difficulty. */
+export async function pickOpenSourceSession({ studentName, ...wanted }, user) {
+  const seen = user ? new Set(sessionsCollection.filter((session) => session.ownerId === user.id).map((session) => session.simulationId)) : undefined;
+  const ticket = await openSource.pickReady(wanted, seen);
+  if (!ticket) {
+    throw AppError.notFound('No open-source ticket is ready for this choice yet. Try another difficulty or language.', 'NO_TICKET_READY');
+  }
+  return openSourceSession(ticket.id, user, studentName);
+}
+
+function newSession({ roleId, simulationId, simulationName, issueId, ticket, source }, user, studentName) {
   return sessionsCollection.save({
     id: createId('ses'),
     ownerId: user?.id ?? null,
@@ -35,7 +70,8 @@ export async function createSession({ studentName, difficulty, roleId }, user = 
     roleId,
     simulationId,
     simulationName,
-    issueId: issue.id,
+    issueId,
+    ...(source && { source }),
     status: SESSION_STATUS.BRIEFING,
     ticket,
     managerMessages: [],

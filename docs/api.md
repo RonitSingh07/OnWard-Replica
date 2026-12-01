@@ -78,13 +78,28 @@ Back to the original code. Chats, hints and test runs stay. Returns `{ "session"
 ### `GET /discovery?roleId=backend-developer&language=javascript`
 
 The latest open-source search and the repositories that passed its checks:
-`{ "configured": boolean, "run": Run | null, "repositories": Repository[] }`. Every repository is `awaiting_sandbox`: it was
-only read, never run. The pull request behind a change is never returned.
+`{ "configured": boolean, "run": Run | null, "repositories": Repository[] }`. Every repository has `tickets`:
+past fixes whose tests fail before the fix and pass after it in the sandbox. Each shows `id`, `title`, `level`, the number of
+hidden checks and, when signed in, the student's own `session` on it. The pull request and commits are never returned.
 
 ### `POST /discovery`
 
 Signed-in only. `{ "roleId", "language" }`. Starts a background search and returns `202` with the same body as above.
 `409 SEARCHED_RECENTLY` within ten minutes of the last one, `409 DISCOVERY_NOT_CONFIGURED` without `GITHUB_DISCOVERY_TOKEN`.
+
+### `GET /discovery/ready`
+
+How many open-source tickets can be started now: `{ "ready": { roleId: { language: { "easy", "medium", "hard" } } } }`.
+
+### `POST /discovery/sessions`
+
+`{ "studentName"?, "roleId", "language", "difficulty" }`. Starts a ready ticket at that level, preferably one the student has not
+had. `201 { "session": Session }`, or an error when none is ready.
+
+### `POST /discovery/tickets/:ticketId/sessions`
+
+Starts the ticket. Signed in, it returns the unfinished session on it when there is one: `201 { "session": Session }`. From then on it is an
+ordinary session; `session.source` credits the project (`fullName`, `url`, `license`). `404 TICKET_NOT_FOUND`.
 
 ### `GET /tasks`
 

@@ -11,6 +11,8 @@ import * as reviewer from './ai/reviewer.service.js';
 import * as workspace from './workspace.service.js';
 import { calculateScore } from './scoring.service.js';
 import { runWorkspaceTests } from './testRunner.service.js';
+import * as openSource from './opensource/tickets.service.js';
+import { runTicketTests } from './opensource/run.js';
 import { SESSION_STATUS, assertStatus, getSession, minutesSpent, saveSession, toPublicReview, updateSession } from './session.service.js';
 
 const ROLE_TITLES = { 'frontend-developer': 'Frontend Developer', 'backend-developer': 'Backend Developer' };
@@ -128,6 +130,9 @@ export async function submit(sessionId) {
 }
 
 function runForSession(session) {
+  if (openSource.isOpenSource(session.simulationId)) {
+    return runTicketTests(openSource.getTicket(session.simulationId), workspace.getWorkspaceDirectory(session.id));
+  }
   const issue = issueCatalog.getIssue(session.simulationId, session.issueId);
   return runWorkspaceTests({
     workspaceDirectory: workspace.getWorkspaceDirectory(session.id),

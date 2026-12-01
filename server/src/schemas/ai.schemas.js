@@ -11,6 +11,17 @@ export const ticketSchema = z.object({
   businessImpact: z.string().min(10).max(400),
 });
 
+export const openSourceTicketSchema = z.object({
+  title: z.string().min(5).max(120),
+  area: z.string().min(2).max(40),
+  summary: z.string().min(20).max(700),
+  businessImpact: z.string().min(10).max(400),
+  acceptanceCriteria: z.array(z.string().min(5).max(400)).min(1).max(6),
+  reproduce: z.string().min(5).max(900),
+  outOfScope: z.string().min(5).max(300),
+  hints: z.array(z.string().min(5).max(500)).length(4),
+});
+
 export const chatReplySchema = z.object({
   reply: z.string().min(1).max(1500),
 });

@@ -9,6 +9,7 @@ import { generateStructured } from './llm.js';
 import { renderPrompt } from './promptLoader.js';
 
 const MAX_DIFF_CHARACTERS = 12000;
+const TEST_FILE = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
 export async function reviewSubmission({ ticket, diff, testResult }) {
   if (diff.changedFiles.length === 0) {
@@ -48,8 +49,8 @@ export async function reviewSubmission({ ticket, diff, testResult }) {
 function fallbackReview({ ticket, diff, testResult, testSummary }) {
   const added = changedLines(diff.patch, '+');
   const removed = changedLines(diff.patch, '-');
-  const sourceFiles = diff.changedFiles.filter((file) => file.startsWith('src/'));
-  const testFiles = diff.changedFiles.filter((file) => file.startsWith('tests/'));
+  const sourceFiles = diff.changedFiles.filter((file) => !TEST_FILE.test(file) && /\.[cm]?[jt]sx?$/.test(file));
+  const testFiles = diff.changedFiles.filter((file) => TEST_FILE.test(file));
   const outsideTicket = sourceFiles.filter((file) => !ticket.relevantFiles.includes(file));
 
   const debugLines = added.filter((line) => /\bconsole\.(log|debug)\(|\bdebugger\b/.test(line));

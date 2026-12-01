@@ -78,6 +78,9 @@ export const config = Object.freeze({
     privateData: path.join(serverRoot, 'private'),
     workspaces: path.join(env.DATA_DIRECTORY, 'workspaces'),
     storage: path.join(env.DATA_DIRECTORY, 'store'),
+    // Public projects and packages, fetched again whenever they are missing.
+    sources: path.join(env.DATA_DIRECTORY, 'sources'),
+    packages: path.join(env.DATA_DIRECTORY, 'packages'),
     prompts: path.join(serverRoot, 'src', 'prompts'),
   }),
 });

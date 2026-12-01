@@ -38,6 +38,7 @@ export function createJsonCollection(filePath) {
     async load() {},
     async loadOnce() {},
     async loadWhere() {},
+    async loadAll() {},
     async flush() {},
   };
 }

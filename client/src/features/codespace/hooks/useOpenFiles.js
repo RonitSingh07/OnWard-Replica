@@ -19,7 +19,7 @@ export function useOpenFiles(sessionId, { initialPath, onSaved } = {}) {
   const [activePath, setActivePath] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  // Bumps when a whole file is replaced from outside the editor (the ticket's solution).
+  // Bumps when a whole file is replaced from outside the editor.
   const [revision, setRevision] = useState(0);
 
   const [conflict, setConflict] = useState(null);
@@ -199,24 +199,6 @@ export function useOpenFiles(sessionId, { initialPath, onSaved } = {}) {
     [saveAll],
   );
 
-  /** Writes a whole file on the server and shows it in a tab, opening the tab if needed. */
-  const replaceFile = useCallback(
-    async (path, content) => {
-      const { hash } = await enqueue(() => sessionsApi.saveFile(sessionId, path, content));
-      hashes.current.set(path, hash);
-      if (conflictRef.current?.path === path) showConflict(null);
-      setTabs((current) =>
-        current.some((tab) => tab.path === path)
-          ? current.map((tab) => (tab.path === path ? { ...tab, content, saved: content } : tab))
-          : [...current, { path, content, saved: content }],
-      );
-      setActivePath(path);
-      setRevision((value) => value + 1);
-      onSavedRef.current?.();
-    },
-    [sessionId, enqueue, showConflict],
-  );
-
   const setContent = useCallback((path, content) => {
     setError((current) => (current?.status >= 400 && current.status < 500 ? null : current));
     setTabs((current) => current.map((tab) => (tab.path === path ? { ...tab, content } : tab)));
@@ -284,7 +266,6 @@ export function useOpenFiles(sessionId, { initialPath, onSaved } = {}) {
     openFile,
     closeTab,
     setContent,
-    replaceFile,
     revision,
     saveAll,
     conflict,

@@ -6,6 +6,7 @@ import HeroSection from './components/HeroSection.jsx';
 import IntroSplash from './components/IntroSplash.jsx';
 import LandingFooter from './components/LandingFooter.jsx';
 import LandingNav from './components/LandingNav.jsx';
+import OpenSourceSection from './components/OpenSourceSection.jsx';
 import RecordSection from './components/RecordSection.jsx';
 import RolesSection from './components/RolesSection.jsx';
 import StartDialog from './components/StartDialog.jsx';
@@ -33,9 +34,10 @@ export default function LandingPage() {
     open: new URLSearchParams(window.location.search).has('start'),
     difficulty: 'easy',
     roleId: undefined,
+    source: new URLSearchParams(window.location.search).get('start') === 'open-source' ? 'open-source' : 'onward',
   }));
   const [returnPoint] = useState(readReturnPoint);
-  const openStart = (difficulty = 'easy', roleId) => setStart({ open: true, difficulty, roleId });
+  const openStart = (difficulty = 'easy', roleId, source = 'onward') => setStart({ open: true, difficulty, roleId, source });
   // 'playing' while the intro covers the page, 'done' once it has opened, null when skipped entirely.
   const [intro, setIntro] = useState(() => (shouldPlayIntro() ? 'playing' : null));
   const playing = intro === 'playing';
@@ -56,10 +58,15 @@ export default function LandingPage() {
       {playing && <IntroSplash onDone={() => setIntro('done')} />}
       <LandingNav onStart={() => openStart()} returnPoint={returnPoint} inert={playing} />
       <main inert={playing}>
-        <HeroSection onStart={() => openStart()} ready={!playing} />
+        <HeroSection
+          onStart={() => openStart()}
+          onOpenSource={() => openStart('easy', undefined, 'open-source')}
+          ready={!playing}
+        />
         <FlowSection />
         <TeamSection />
         <RolesSection onStart={openStart} />
+        <OpenSourceSection onStart={(difficulty) => openStart(difficulty, undefined, 'open-source')} />
         <RecordSection />
         <ClosingSection onStart={openStart} />
       </main>
@@ -68,6 +75,7 @@ export default function LandingPage() {
         open={start.open}
         initialDifficulty={start.difficulty}
         initialRole={start.roleId}
+        initialSource={start.source}
         onClose={() => setStart((current) => ({ ...current, open: false }))}
       />
     </div>

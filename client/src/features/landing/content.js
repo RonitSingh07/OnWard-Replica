@@ -10,6 +10,7 @@ export const NAV_LINKS = [
   { id: 'flow', label: 'How it works' },
   { id: 'team', label: 'Team' },
   { id: 'roles', label: 'Roles' },
+  { id: 'open-source', label: 'Open source' },
   { id: 'record', label: 'Record' },
 ];
 
@@ -145,6 +146,13 @@ export const DIFFICULTIES = [
   { id: 'hard', label: 'Hard' },
 ];
 
+/** What each level of open-source ticket asks for. */
+export const OPEN_SOURCE_LINES = {
+  easy: 'A few lines in one or two files.',
+  medium: 'More lines, or several places that must agree.',
+  hard: 'A larger change across the code.',
+};
+
 /** The five stops of a session, shown as the flow overview. */
 export const FLOW = [
   { id: 'ticket', title: 'Ticket', line: 'A real bug, assigned.' },
@@ -159,6 +167,7 @@ export const SECTION_NOTES = {
   flow: 'What happens in one simulation, from the ticket to a signed record.',
   team: 'Three AI colleagues, each with one job. None of them writes your fix.',
   roles: 'Each role has its own codebases. Frontend and backend are open today.',
+  openSource: 'Past bugs from GitHub projects. Pick a role, language and difficulty, then fix one here.',
   record: 'Pass the hidden checks and get a signed record to share.',
 };
 
@@ -177,7 +186,7 @@ export const FOOTER_COLUMNS = [
       { label: 'Your team', href: '#team' },
       { label: 'Roles', href: '#roles' },
       { label: 'Work record', href: '#record' },
-      { label: 'Open source', href: '/open-source' },
+      { label: 'Open source', href: '#open-source' },
     ],
   },
   {

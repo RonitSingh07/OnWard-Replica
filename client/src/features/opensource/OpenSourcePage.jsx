@@ -75,7 +75,7 @@ export default function OpenSourcePage() {
   }
 
   const shown = (data?.repositories ?? []).filter(
-    (repo) => level === 'any' || repo.changes.some((change) => change.level === level),
+    (repo) => level === 'any' || repo.tickets.some((ticket) => ticket.level === level),
   );
 
   return (
@@ -84,8 +84,8 @@ export default function OpenSourcePage() {
       <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <h1 className="font-display text-3xl font-semibold tracking-tight">Open source</h1>
         <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-ink-2">
-          Real projects, found on GitHub for your role. OnWard checks the licence, tests and history of each one, then measures past
-          fixes that could become tickets.
+          Real projects, found on GitHub for your role. OnWard checks the licence, tests and history of each one, then proves past
+          fixes in a sandbox. Each one that works becomes a ticket you can solve here.
         </p>
 
         <section
@@ -132,7 +132,7 @@ export default function OpenSourcePage() {
           <section aria-labelledby="found-title" className="mt-8">
             <header className="mb-3 flex flex-wrap items-center gap-3">
               <h2 id="found-title" className="mr-auto font-display text-lg font-semibold">
-                Passed the checks <span className="text-sm font-normal tabular-nums text-muted">{shown.length}</span>
+                Ready to solve <span className="text-sm font-normal tabular-nums text-muted">{shown.length}</span>
               </h2>
               {data.repositories.length > 0 && (
                 <Choice label="Level" hideLabel options={LEVEL_CHOICES} value={level} onChange={setLevel} />
@@ -143,8 +143,8 @@ export default function OpenSourcePage() {
               <p className="mb-4 flex items-start gap-2 text-[13px] leading-relaxed text-ink-2">
                 <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
                 <span className="max-w-[80ch]">
-                  These cannot be started yet. Each change must first run in an isolated sandbox, because OnWard never runs unknown
-                  code on its own server. The original fixes stay hidden.
+                  Project code only runs inside an isolated engine with no files, network or keys. Sign in to keep your work under My tasks.
+                  You work on a copy: nothing is sent to the original project.
                 </span>
               </p>
             )}
@@ -172,8 +172,8 @@ export default function OpenSourcePage() {
 
 function emptyText({ data, running, level }) {
   if (running) return 'Projects appear here as they pass.';
-  if (data.repositories.length > 0 && level !== 'any') return 'No change at this level yet. Try another level or search again.';
-  if (data.run) return 'None passed this time. The next search tries other topics and sizes.';
+  if (data.repositories.length > 0 && level !== 'any') return 'No ticket at this level yet. Try another level or search again.';
+  if (data.run) return 'None worked this time. The next search tries other topics and sizes.';
   return 'No search yet for this role and language.';
 }
 

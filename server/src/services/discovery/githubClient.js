@@ -72,6 +72,7 @@ export const getRepository = (id) => api(`/repositories/${Number(id)}`);
 export const getTree = (fullName, sha) => api(`${repoPath(fullName)}/git/trees/${sha}`, { recursive: 1 });
 export const listClosedPullRequests = (fullName) =>
   api(`${repoPath(fullName)}/pulls`, { state: 'closed', sort: 'updated', direction: 'desc', per_page: 100 });
+export const getPullRequest = (fullName, number) => api(`${repoPath(fullName)}/pulls/${Number(number)}`);
 export const listPullRequestFiles = (fullName, number) =>
   api(`${repoPath(fullName)}/pulls/${Number(number)}/files`, { per_page: 100 });
 
@@ -90,4 +91,17 @@ export async function readText(fullName, sha, path) {
   }
   const text = await readBody(() => response.text());
   return text.length > MAX_TEXT ? null : text;
+}
+
+/** The whole project at an exact commit, as a compressed archive. */
+export async function getParent(fullName, sha) {
+  const commit = await api(`${repoPath(fullName)}/commits/${sha}`);
+  const parent = commit?.parents?.[0]?.sha;
+  return SHA.test(parent ?? '') ? parent : null;
+}
+
+export function archiveUrl(fullName, sha) {
+  repoPath(fullName);
+  if (!SHA.test(sha)) throw new GitHubError('BAD_NAME');
+  return `https://codeload.github.com/${fullName}/tar.gz/${sha}`;
 }

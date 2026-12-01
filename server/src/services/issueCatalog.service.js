@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config/env.js';
 import { AppError } from '../lib/AppError.js';
+import * as openSource from './opensource/tickets.service.js';
 
 const manifestCache = new Map();
 
@@ -64,6 +65,7 @@ export function pickTicket(roleId, difficulty, seen = new Set()) {
 }
 
 export function getIssue(simulationId, issueId) {
+  if (openSource.isOpenSource(simulationId)) return openSource.getIssue(simulationId);
   const issue = loadManifest(simulationId).issues.find((candidate) => candidate.id === issueId);
   if (!issue) {
     throw AppError.notFound(`Issue "${issueId}" does not exist.`, 'ISSUE_NOT_FOUND');
@@ -97,23 +99,6 @@ export function getHint(issue, level) {
 
 export function getHiddenTestPath(simulationId, issue) {
   return path.join(config.paths.privateData, simulationId, 'hidden-tests', issue.hiddenTest);
-}
-
-/**
- * The predefined solution of a ticket, as full file contents, so the Codespace can
- * apply a correct fix and show how the evaluation reacts to it.
- */
-export function getSolution(simulationId, issue) {
-  const directory = path.join(config.paths.privateData, simulationId, 'solutions', issue.id);
-  if (!fs.existsSync(directory)) {
-    throw AppError.notFound('This ticket has no solution yet.', 'SOLUTION_NOT_FOUND');
-  }
-  return fs
-    .readdirSync(directory, { recursive: true })
-    .map((file) => String(file).split(path.sep).join('/'))
-    .filter((file) => fs.statSync(path.join(directory, file)).isFile())
-    .sort()
-    .map((file) => ({ path: file, content: fs.readFileSync(path.join(directory, file), 'utf8') }));
 }
 
 export const MAX_HINT_LEVEL = 4;

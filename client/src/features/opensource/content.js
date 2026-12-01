@@ -34,6 +34,7 @@ export const REJECTIONS = {
   little_recent_work: 'Little recent merged work',
   could_not_read: 'Could not be read',
   no_change_with_tests: 'No small fix that has tests',
+  no_fix_proven: 'No fix could be proven in the sandbox',
 };
 
 export function searchError({ code, retryAt }) {

@@ -42,3 +42,18 @@ This is a hackathon prototype. Before production use:
   system outside the run directory.
 - Add authentication so sessions belong to verified users.
 - Rotate `RECORD_SECRET` with key IDs so old records stay verifiable.
+
+## Open-source tickets
+
+Code from GitHub and npm is untrusted, so it never runs in Node.js:
+
+- Projects and packages are downloaded as archives (npm ones are checked against the registry checksum), and only plain
+  files are unpacked. Nothing is installed and no package script runs.
+- esbuild joins a test and the code it needs into one script. This only reads text, and an import that leads outside the
+  project or the package folder is refused, also through links.
+- That script runs in QuickJS compiled to WebAssembly, in a separate process without keys, with memory and time limits. It
+  has no files, network, environment or Node.js modules.
+- Hidden tests are added to a throw-away copy for each run. Only test names and results are returned.
+
+Known limits: a student's code shares the engine with the tests, so a determined student could tamper with a test's result;
+the reviewer still sees the change. The original fix is public on GitHub, so a student can look it up.

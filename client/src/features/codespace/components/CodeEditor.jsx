@@ -1,7 +1,11 @@
 import Editor from '@monaco-editor/react';
 import { useRef } from 'react';
 
-const LANGUAGES = { js: 'javascript', json: 'json', md: 'markdown' };
+const LANGUAGES = {
+  js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
+  ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript',
+  json: 'json', md: 'markdown', css: 'css', scss: 'scss', html: 'html', vue: 'html', yml: 'yaml', yaml: 'yaml',
+};
 
 /** Monaco colours for the OnWard light theme (Monaco needs hex values). */
 const THEME = {
@@ -38,10 +42,11 @@ export default function CodeEditor({ path, value, wordWrap, simple = false, onCh
 
   function handleBeforeMount(monaco) {
     monaco.editor.defineTheme('onward', THEME);
-    monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
-      noSemanticValidation: true,
-      noSyntaxValidation: false,
-    });
+    const { javascriptDefaults, typescriptDefaults, JsxEmit, ScriptTarget } = monaco.languages.typescript;
+    for (const defaults of [javascriptDefaults, typescriptDefaults]) {
+      defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false });
+      defaults.setCompilerOptions({ ...defaults.getCompilerOptions(), jsx: JsxEmit.Preserve, target: ScriptTarget.ESNext, allowNonTsExtensions: true });
+    }
   }
 
   function handleMount(editor, monaco) {

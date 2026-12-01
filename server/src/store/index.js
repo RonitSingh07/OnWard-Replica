@@ -22,7 +22,10 @@ export const repositoriesCollection = collection('repositories', 'repositories.j
 /** The latest search per role and language, and when each search query last ran. */
 export const discoveryCollection = collection('discovery', 'discovery.json');
 
-const all = [repositoriesCollection, discoveryCollection, sessionsCollection, recordsCollection, usersCollection, loginsCollection, workspacesCollection];
+/** Past fixes of those repositories that were proven in the sandbox (with `key`, as above). */
+export const ticketsCollection = collection('oss_tickets', 'oss_tickets.json');
+
+const all = [ticketsCollection, repositoriesCollection, discoveryCollection, sessionsCollection, recordsCollection, usersCollection, loginsCollection, workspacesCollection];
 
 /** Resolves once everything saved so far is safely stored. */
 export function flushWrites(timeoutMs = 8_000) {

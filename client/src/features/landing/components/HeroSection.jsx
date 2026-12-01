@@ -7,7 +7,7 @@ const HEADLINE = ['Do the job', 'before you', 'get it.'];
 /** How long each guide step stays live in the demo, so its fill ends as the next step starts. */
 const STEP_MS = [1600, 2800, 450 * DEMO_CHECKS.length + 200];
 
-export default function HeroSection({ onStart, ready = true }) {
+export default function HeroSection({ onStart, onOpenSource, ready = true }) {
   const demo = useBenchDemo({ ready });
 
   return (
@@ -28,6 +28,9 @@ export default function HeroSection({ onStart, ready = true }) {
             <button type="button" className="key key--primary key--hero" onClick={onStart}>
               <span className="key--hero__label">Start a simulation</span>
               <ArrowRight className="key--hero__arrow" aria-hidden="true" />
+            </button>
+            <button type="button" className="key key--second" onClick={onOpenSource}>
+              Solve open source
             </button>
           </div>
           <StepGuide demo={demo} />

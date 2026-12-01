@@ -14,9 +14,10 @@ import { config } from '../config/env.js';
 import { AppError } from '../lib/AppError.js';
 import { workspacesCollection } from '../store/index.js';
 import { resolveInside } from '../utils/safePath.js';
+import * as openSource from './opensource/tickets.service.js';
 
 const IGNORED_NAMES = new Set(['node_modules', '.DS_Store', 'package-lock.json']);
-const EDITABLE_EXTENSIONS = new Set(['.js', '.json', '.md']);
+const EDITABLE_EXTENSIONS = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts', '.json', '.md', '.css', '.html']);
 const MAX_FILE_BYTES = 200 * 1024;
 const MAX_CHANGES_BYTES = 2 * 1024 * 1024;
 const MAX_LOG = 50;
@@ -30,6 +31,7 @@ export function getWorkspaceDirectory(sessionId) {
 }
 
 function getSimulationDirectory(simulationId) {
+  if (openSource.isOpenSource(simulationId)) return openSource.originalDirectory(simulationId);
   return resolveInside(config.paths.simulations, simulationId);
 }
 
@@ -115,7 +117,7 @@ export function writeFile(session, relativePath, content, baseHash) {
   const name = path.relative(directory, filePath).split(path.sep).join('/');
 
   if (!EDITABLE_EXTENSIONS.has(path.extname(filePath))) {
-    throw AppError.badRequest('Only .js, .json and .md files can be edited.', 'FILE_NOT_EDITABLE');
+    throw AppError.badRequest('This type of file cannot be edited.', 'FILE_NOT_EDITABLE');
   }
   if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) {
     throw AppError.badRequest('The file is larger than 200 KB.', 'FILE_TOO_LARGE');

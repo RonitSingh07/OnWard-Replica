@@ -13,7 +13,9 @@ Object.assign(process.env, {
   NODE_ENV: 'test', DATA_DIRECTORY: dataDirectory, MONGODB_URI: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', GITHUB_DISCOVERY_TOKEN: TOKEN,
 });
 
+const { BASE_SHA, BROKEN, FIXED, FIX_SHA, archive } = await import('./support/sampleProject.js');
 const { discoveryLimiter } = await import('../src/middleware/rateLimiters.js');
+const { sessionsCollection, ticketsCollection, workspacesCollection } = await import('../src/store/index.js');
 const { createApp } = await import('../src/app.js');
 const { discoveryCollection, loginsCollection, repositoriesCollection, usersCollection } = await import('../src/store/index.js');
 const { buildQueries, nextQueries } = await import('../src/services/discovery/queries.js');
@@ -62,6 +64,7 @@ beforeEach(() => {
   discoveryLimiter.resetKey('user:usr_1');
   for (const entry of discoveryCollection.filter(() => true)) discoveryCollection.delete(entry.id);
   for (const entry of repositoriesCollection.filter(() => true)) repositoriesCollection.delete(entry.id);
+  for (const collection of [ticketsCollection, sessionsCollection, workspacesCollection]) for (const entry of collection.filter(() => true)) collection.delete(entry.id);
 });
 
 after(() => {
@@ -75,9 +78,12 @@ const answer = (overrides = {}) => (url) => {
   if (overrides[route]) return overrides[route](url);
   if (url.hostname === 'raw.githubusercontent.com') {
     if (route.endsWith('/package.json')) return new Response(JSON.stringify({ scripts: { test: 'node --test' }, dependencies: { express: '^5.0.0' } }));
+    if (route.endsWith('.test.js')) return new Response("import { test } from 'node:test';");
     if (route.endsWith('/LICENSE')) return new Response(MIT);
   }
   if (route === '/search/repositories') return Response.json({ total_count: 2, incomplete_results: false, items: [makeRepo(1), makeRepo(2, { name: 'express-boilerplate' })] });
+  if (url.hostname === 'codeload.github.com') return new Response(archive(route.split('/').at(-1)));
+  if (route.endsWith(`/commits/${FIX_SHA}`)) return Response.json({ sha: FIX_SHA, parents: [{ sha: BASE_SHA }] });
   if (/\/commits\//.test(route)) return Response.json({ sha: COMMIT });
   if (/\/git\/trees\//.test(route)) return Response.json(tree());
   if (/\/pulls$/.test(route)) return Response.json([1, 2, 3, 4, 5, 6].map((number) => makePull(number)));
@@ -90,7 +96,7 @@ const read = async () => (await fetch(`${baseUrl}/discovery?${new URLSearchParam
 const start = (cookie = 'onward_login=token') =>
   fetch(`${baseUrl}/discovery`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie && { cookie }) }, body: JSON.stringify(ask) });
 async function finished() {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+  for (let attempt = 0; attempt < 3000; attempt += 1) {
     const result = await read();
     if (!['queued', 'running'].includes(result.run.status)) return result;
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -98,21 +104,87 @@ async function finished() {
   throw new Error('the search did not finish');
 }
 
-test('keeps a suitable repository as "awaiting sandbox", and never shows where the fix is', async () => {
+test('keeps a repository with fixes proven in the sandbox, and never shows where the fix is', async () => {
   github = answer();
   assert.equal((await start()).status, 202);
   const result = await finished();
 
   assert.equal(result.run.status, 'done');
-  assert.deepEqual(result.run.counts, { matching: 6, read: 2, suitable: 1, inspected: 1, kept: 1 });
+  assert.deepEqual(result.run.counts, { matching: 6, read: 2, suitable: 1, inspected: 1, checked: 2, kept: 1 });
   assert.deepEqual(result.run.rejections, { tutorial_or_template: 1 });
   const [repo] = result.repositories;
-  assert.equal(repo.state, 'awaiting_sandbox');
+  assert.equal(repo.state, 'ready');
   assert.equal(repo.commit, COMMIT);
   assert.equal(repo.license, 'MIT');
-  assert.deepEqual(repo.changes[0], { level: 'easy', files: 1, lines: 6, testFiles: 1 });
+  assert.equal(repo.tickets.length, 2);
+  assert.match(repo.tickets[0].id, /^oss_[0-9a-f]{16}$/);
+  assert.deepEqual({ ...repo.tickets[0], id: 0, issueId: 0, title: 0 }, { id: 0, issueId: 0, title: 0, area: 'routes', level: 'easy', files: 1, checks: 1, projectTests: 1, session: null });
   const text = JSON.stringify(result);
-  for (const hidden of ['SECRET_FIX', 'Fix order', 'baseSha', 'mergedAt', 'b'.repeat(40), TOKEN]) assert.ok(!text.includes(hidden), hidden);
+  for (const hidden of ['SECRET_FIX', 'HIDDEN_TEST', 'baseSha', 'fixSha', 'mergedAt', FIX_SHA, BASE_SHA, TOKEN]) assert.ok(!text.includes(hidden), hidden);
+});
+
+test('a fix whose tests do not fail before it is not a ticket', async () => {
+  github = answer({});
+  const same = github;
+  github = (url) => (url.hostname === 'codeload.github.com' ? new Response(archive(FIX_SHA)) : same(url));
+  fs.rmSync(path.join(dataDirectory, 'sources'), { recursive: true, force: true });
+  await start();
+  const result = await finished();
+  fs.rmSync(path.join(dataDirectory, 'sources'), { recursive: true, force: true });
+  assert.equal(result.run.rejections.no_fix_proven, 1);
+  assert.deepEqual(result.repositories, []);
+});
+
+test('a ticket is solved in the workspace, saved, and survives losing the disk', async () => {
+  github = answer();
+  await start();
+  const [{ id: ticketId }] = (await finished()).repositories[0].tickets;
+  const call = async (method, route, body, cookie = 'onward_login=token') => {
+    const response = await fetch(`${baseUrl}${route}`, { method, headers: { ...(body && { 'Content-Type': 'application/json' }), ...(cookie && { cookie }) }, body: body && JSON.stringify(body) });
+    return { status: response.status, body: await response.json() };
+  };
+
+  assert.deepEqual((await call('GET', '/discovery/ready')).body.ready, { 'backend-developer': { javascript: { easy: 2, medium: 0, hard: 0 } } });
+  const wanted = { roleId: 'backend-developer', language: 'javascript', difficulty: 'easy' };
+  const guest = await call('POST', '/discovery/sessions', { ...wanted, studentName: 'Ravi' }, null);
+  assert.deepEqual([guest.status, guest.body.session.studentName, guest.body.session.owned], [201, 'Ravi', false]);
+  assert.equal((await call('POST', '/discovery/sessions', { ...wanted, difficulty: 'hard' }, null)).body.error.code, 'NO_TICKET_READY');
+  assert.equal((await call('POST', '/discovery/sessions', { ...wanted, language: 'ruby' }, null)).status, 400);
+  const chosen = [];
+  for (let turn = 0; turn < 2; turn += 1) chosen.push((await call('POST', '/discovery/sessions', wanted)).body.session);
+  assert.notEqual(chosen[0].simulationId, chosen[1].simulationId, 'a new one while there is one');
+  assert.equal((await call('POST', '/discovery/tickets/oss_0000000000000000/sessions')).status, 404);
+  assert.equal((await call('POST', '/discovery/tickets/nonsense/sessions')).status, 400);
+  const { body: { session } } = await call('POST', `/discovery/tickets/${ticketId}/sessions`);
+  assert.equal(session.source.license, 'MIT');
+  assert.equal((await call('POST', `/discovery/tickets/${ticketId}/sessions`)).body.session.id, session.id, 'continues the same work');
+  const at = `/sessions/${session.id}`;
+  assert.equal((await call('GET', at, null, null)).status, 403);
+
+  assert.equal((await call('POST', `${at}/workspace`)).status, 201);
+  const { body: { files } } = await call('GET', `${at}/files`);
+  assert.ok(files.includes('src/routes/orders.js') && files.includes('LICENSE'));
+  assert.ok(!files.includes('.env') && !files.some((name) => name.startsWith('link')));
+  assert.ok(!(await call('GET', `${at}/files/content?path=tests/orders.test.js`)).body.content.includes('HIDDEN_TEST'));
+
+  const first = (await call('POST', `${at}/test-runs`)).body.testResult;
+  assert.deepEqual([first.status, first.passedCount, first.totalCount, first.acceptancePassed], ['completed', 1, 2, 0]);
+  await call('PUT', `${at}/files/content`, { path: 'src/routes/orders.js', content: `${BROKEN}}` });
+  assert.equal((await call('POST', `${at}/test-runs`)).body.testResult.status, 'syntax_error');
+  await call('PUT', `${at}/files/content`, { path: 'src/routes/orders.js', content: FIXED.replace(' // SECRET_FIX', '') });
+
+  // A restart on a free host loses every file; the project is fetched again and the changes are put back.
+  for (const name of ['sources', 'workspaces']) fs.rmSync(path.join(dataDirectory, name), { recursive: true, force: true });
+  assert.ok((await call('GET', `${at}/files/content?path=src/routes/orders.js`)).body.content.includes('reduce'));
+  assert.deepEqual((await call('GET', `${at}/changes`)).body.changedFiles, ['src/routes/orders.js']);
+  assert.equal((await call('POST', `${at}/test-runs`)).body.testResult.allPassed, true);
+  assert.equal((await call('POST', `${at}/teammate/messages`, { message: 'Where do I start?' })).status, 201);
+  assert.equal((await call('GET', `${at}/solution`)).status, 404, 'there is no way to fetch the answer');
+
+  const submitted = (await call('POST', `${at}/submission`)).body.session;
+  assert.equal(submitted.result.testResult.allPassed, true);
+  const task = (await call('GET', '/tasks')).body.tasks.find((entry) => entry.id === session.id);
+  assert.deepEqual([task.simulationName, task.resolved], ['acme/service-1', true]);
 });
 
 test('the token goes to the GitHub API only, and nothing else is contacted', async () => {
@@ -121,7 +193,7 @@ test('the token goes to the GitHub API only, and nothing else is contacted', asy
   await finished();
   for (const call of calls) {
     const { hostname } = new URL(call.href);
-    assert.ok(['api.github.com', 'raw.githubusercontent.com'].includes(hostname), hostname);
+    assert.ok(['api.github.com', 'raw.githubusercontent.com', 'codeload.github.com'].includes(hostname), hostname);
     assert.equal(call.headers.Authorization, hostname === 'api.github.com' ? `Bearer ${TOKEN}` : undefined);
   }
 });

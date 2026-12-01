@@ -1,4 +1,4 @@
-import { ArrowLeft, ClipboardList, Files, KeyRound, MessagesSquare, PanelLeftClose } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Files, MessagesSquare, PanelLeftClose } from 'lucide-react';
 import ManagerChat from './ManagerChat.jsx';
 import ProjectExplorer from './ProjectExplorer.jsx';
 import TaskPanel from './TaskPanel.jsx';
@@ -7,11 +7,10 @@ export const LEFT_VIEWS = [
   { id: 'files', label: 'Explorer', icon: Files },
   { id: 'task', label: 'Task', icon: ClipboardList },
   { id: 'manager', label: 'Manager', icon: MessagesSquare },
-  { id: 'solution', label: 'Solution', icon: KeyRound },
 ];
 
 /** The left column: the project explorer, the task, or the manager conversation. */
-export default function LeftPanel({ view, onView, onClose, showSwitcher, explorer, task, manager, solution }) {
+export default function LeftPanel({ view, onView, onClose, showSwitcher, explorer, task, manager }) {
   const current = LEFT_VIEWS.find((entry) => entry.id === view) ?? LEFT_VIEWS[0];
 
   return (
@@ -62,7 +61,6 @@ export default function LeftPanel({ view, onView, onClose, showSwitcher, explore
         {view === 'files' && <div className="py-2">{explorer}</div>}
         {view === 'task' && task}
         {view === 'manager' && manager}
-        {view === 'solution' && solution}
       </div>
     </div>
   );

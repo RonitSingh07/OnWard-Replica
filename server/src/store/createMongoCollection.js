@@ -108,6 +108,14 @@ export function createMongoCollection(getCollection, { name, expiresAt }) {
         if (!pending.has(document._id) && revision(document._id) === (before.get(document._id) ?? 0)) remember(document);
       }
     },
+    /** Brings the whole (small) collection up to date. */
+    async loadAll() {
+      const before = new Map(revisions);
+      const documents = await getCollection().find({}).toArray();
+      for (const document of documents) {
+        if (!pending.has(document._id) && revision(document._id) === (before.get(document._id) ?? 0)) remember(document);
+      }
+    },
     /** Resolves when every queued write is in MongoDB; rejects after `timeoutMs`. Writes keep being retried. */
     flush(timeoutMs) {
       if (pending.size === 0) return Promise.resolve();
