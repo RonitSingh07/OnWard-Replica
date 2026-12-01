@@ -29,6 +29,8 @@ const envSchema = z.object({
   // Tried in order when the main model is overloaded, rate limited or slow.
   GEMINI_FALLBACK_MODELS: z.string().default('gemini-3.7-flash,gemini-3.5-flash-lite'),
   // Students' work is kept in MongoDB when this is set, otherwise in files (which a free host wipes on restart).
+  // How often new open-source tickets are looked for, in hours. 0 turns it off.
+  POOL_HOURS: z.coerce.number().min(0).max(168).default(3),
   MONGODB_URI: z.string().trim().default(''),
   MONGODB_DATABASE: z.string().trim().min(1).default('onward'),
   // Read-only and without any permissions: used only to search public repositories.
@@ -70,7 +72,7 @@ export const config = Object.freeze({
     enabled: env.GEMINI_API_KEY.trim().length > 0,
   }),
   mongo: Object.freeze({ uri: env.MONGODB_URI, database: env.MONGODB_DATABASE }),
-  discovery: Object.freeze({ githubToken: env.GITHUB_DISCOVERY_TOKEN }),
+  discovery: Object.freeze({ githubToken: env.GITHUB_DISCOVERY_TOKEN, poolHours: env.POOL_HOURS }),
   recordSecret: env.RECORD_SECRET,
   testRunTimeoutMs: env.TEST_RUN_TIMEOUT_SECONDS * 1000,
   paths: Object.freeze({

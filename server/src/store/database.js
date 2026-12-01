@@ -30,12 +30,19 @@ export async function connectDatabase() {
   await connected.command({ ping: 1 });
   await Promise.all([
     connected.collection('sessions').createIndex({ ownerId: 1 }),
+    connected.collection('sessions').createIndex({ simulationId: 1 }),
     connected.collection('oss_tickets').createIndex({ key: 1 }),
     connected.collection('repositories').createIndex({ key: 1 }),
     connected.collection('workspaces').createIndex({ ownerId: 1 }),
     connected.collection('logins').createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
   database = connected;
+}
+
+/** Megabytes in use. A free cluster holds 512. */
+export async function databaseMegabytes() {
+  const { dataSize, indexSize } = await getDatabase().stats();
+  return (dataSize + indexSize) / 1024 / 1024;
 }
 
 export async function closeDatabase() {

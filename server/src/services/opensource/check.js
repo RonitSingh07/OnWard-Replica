@@ -16,7 +16,7 @@ import { resolveInside } from '../../utils/safePath.js';
 
 const RUN_MS = 150_000;
 // Processor time, so a busy or small server comes to the same answer. The free server has a tenth of a processor.
-const MAX_CPU_MS = 7_000;
+const MAX_CPU_MS = 2_500;
 const MAX_TEST_FILES = 6;
 const MAX_TESTS = 400;
 const RUNNABLE_TEST = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(tests?|__tests__|specs?)\/.+\.[cm]?[jt]sx?$/;
@@ -40,17 +40,20 @@ export async function checkChange({ baseDirectory, fixDirectory, cacheDirectory,
   try {
     await fs.promises.cp(baseDirectory, work, { recursive: true });
     copyFiles(fixDirectory, work, hiddenPaths);
-    const job = { projectDirectory: work, cacheDirectory, testPaths };
+    const job = { projectDirectory: work, cacheDirectory, testPaths, background: true };
 
     const before = await runInSandbox(job, RUN_MS);
+    if (before.interrupted) return { reason: 'interrupted' };
     if (before.files.length !== testPaths.length) return { reason: before.timedOut ? 'too_slow' : 'could_not_run' };
     if (before.files.some((file) => file.status !== 'completed')) return { reason: 'does_not_load' };
 
     copyFiles(fixDirectory, work, solutionPaths);
     const after = await runInSandbox({ ...job, lock: before.lock }, RUN_MS);
+    if (after.interrupted) return { reason: 'interrupted' };
     if (after.files.some((file) => file.status !== 'completed')) return { reason: 'does_not_load' };
     const again = await runInSandbox({ ...job, lock: after.lock }, RUN_MS);
 
+    if (again.interrupted) return { reason: 'interrupted' };
     if ([before, after, again].some((run) => run.cpuMs > MAX_CPU_MS)) return { reason: 'too_slow' };
 
     const was = outcomes(before);

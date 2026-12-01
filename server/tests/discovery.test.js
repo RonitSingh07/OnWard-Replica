@@ -19,6 +19,8 @@ const { sessionsCollection, ticketsCollection, workspacesCollection } = await im
 const { createApp } = await import('../src/app.js');
 const { discoveryCollection, loginsCollection, repositoriesCollection, usersCollection } = await import('../src/store/index.js');
 const { buildQueries, nextQueries } = await import('../src/services/discovery/queries.js');
+const { POOL_LIMITS, isDue, refillPool } = await import('../src/services/discovery/pool.service.js');
+const { POOL_SIZE } = await import('../src/services/discovery/discovery.service.js');
 const screening = await import('../src/services/discovery/screening.js');
 const classify = await import('../src/services/discovery/classify.js');
 
@@ -303,4 +305,80 @@ test('searches rotate over topics and name no repository', () => {
   assert.equal(new Set(first.map((query) => query.topic)).size, 3);
   const lastRun = Object.fromEntries(first.map((query) => [query.key, new Date().toISOString()]));
   assert.ok(nextQueries(queries, lastRun, 3).every((query) => !lastRun[query.key]));
+});
+
+const pooled = (id, changes = {}) => ({
+  id: `oss_${String(id).padStart(16, '0')}`, key: 'backend-developer:javascript', roleId: 'backend-developer', repositoryId: 'r1', fullName: 'acme/pooled', level: 'easy',
+  text: { title: 'A ticket', area: 'Core' }, relevantFiles: ['src/a.js'], acceptance: [{}], project: [], pull: id, checkedAt: recent(1), ...changes,
+});
+const fill = (except = []) => {
+  let id = 0;
+  for (const key of ['backend-developer:javascript', 'backend-developer:typescript', 'frontend-developer:javascript', 'frontend-developer:typescript'].filter((name) => !except.includes(name))) {
+    for (let count = 0; count < POOL_SIZE; count += 1) ticketsCollection.save(pooled((id += 1), { key }));
+  }
+};
+
+test('a refill searches where the fewest tickets are, and does not add the same fix again', async () => {
+  github = answer();
+  fill(['backend-developer:javascript']);
+  const first = await refillPool();
+  assert.deepEqual(first, { added: 2, searched: ['backend-developer:javascript'], stopped: null });
+  const fixes = () => ticketsCollection.filter((ticket) => ticket.fullName === 'acme/service-1').map((ticket) => ticket.pull).sort();
+  const before = fixes();
+  for (const repo of repositoriesCollection.filter(() => true)) repositoriesCollection.delete(repo.id);
+  await refillPool();
+  assert.equal(new Set(fixes()).size, fixes().length);
+  assert.ok(before.every((pull) => fixes().includes(pull)));
+});
+
+test('the pool never holds more than its limit', async () => {
+  github = answer();
+  fill(['backend-developer:javascript']);
+  for (let id = 900; id < 900 + POOL_SIZE - 1; id += 1) ticketsCollection.save(pooled(id));
+  assert.equal((await refillPool()).added, 1);
+  calls = [];
+  assert.equal((await refillPool()).stopped, 'pool_full');
+  assert.equal(calls.length, 0);
+  assert.equal((await start()).status, 409);
+});
+
+test('a refill stops when the database is nearly full', async () => {
+  github = answer();
+  const result = await refillPool({ usedMegabytes: async () => POOL_LIMITS.databaseMegabytes + 1 });
+  assert.deepEqual(result, { added: 0, searched: [], stopped: 'database_full' });
+  assert.equal(calls.length, 0);
+});
+
+test('a full pool lets its oldest tickets go, but keeps one that a student has started', async () => {
+  github = answer();
+  fill();
+  const [first, second] = ticketsCollection.filter(() => true);
+  for (const ticket of [first, second]) ticketsCollection.save({ ...ticket, checkedAt: recent(20) });
+  sessionsCollection.save({ id: 'ses_1', simulationId: first.id, createdAt: recent(1) });
+  await refillPool();
+  assert.ok(ticketsCollection.get(first.id).retired && ticketsCollection.get(second.id).retired);
+  assert.ok(!(await read()).repositories.flatMap((repo) => repo.tickets).some((ticket) => ticket.id === first.id));
+  for (const { id } of [first, second]) ticketsCollection.save({ ...ticketsCollection.get(id), retired: recent(1) });
+  await refillPool({ usedMegabytes: async () => Infinity });
+  assert.ok(ticketsCollection.get(first.id), 'the started one stays');
+  assert.equal(ticketsCollection.get(second.id), null);
+});
+
+test('old and surplus repository records are forgotten, those with tickets are not', async () => {
+  ticketsCollection.save(pooled(1));
+  repositoriesCollection.save({ id: 'r1', checkedAt: recent(90), state: 'ready', key: 'backend-developer:javascript' });
+  repositoriesCollection.save({ id: 'old', checkedAt: recent(40), state: 'rejected' });
+  repositoriesCollection.save({ id: 'new', checkedAt: recent(2), state: 'rejected' });
+  await refillPool({ usedMegabytes: async () => Infinity });
+  assert.deepEqual(repositoriesCollection.filter(() => true).map((repo) => repo.id).sort(), ['new', 'r1']);
+});
+
+test('a refill is due every few hours, also after a restart', async () => {
+  assert.equal(await isDue(3, Infinity), true);
+  discoveryCollection.save({ id: 'pool', startedAt: recent(0.05) });
+  assert.equal(await isDue(3, Infinity), false);
+  discoveryCollection.save({ id: 'pool', startedAt: recent(0.2) });
+  assert.equal(await isDue(3, Infinity), true);
+  assert.equal(await isDue(0, Infinity), false);
+  assert.equal(await isDue(3, 60_000), false, 'not while students are running tests');
 });

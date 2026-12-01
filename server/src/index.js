@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { config } from './config/env.js';
 import { logger } from './lib/logger.js';
 import { closeDatabase, connectDatabase, isConnected, usesDatabase } from './store/database.js';
+import { startPoolSchedule } from './services/discovery/pool.service.js';
 import { flushWrites, storageStatus } from './store/index.js';
 
 const CONNECT_RETRY_MS = 5_000;
@@ -33,6 +34,7 @@ async function connect() {
   }
 }
 server.once('listening', connect);
+startPoolSchedule();
 
 let stopping = false;
 async function stop() {

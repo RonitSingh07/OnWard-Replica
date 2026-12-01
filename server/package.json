@@ -9,6 +9,7 @@
     "dev": "node --watch --env-file-if-exists=.env src/index.js",
     "start": "node --env-file-if-exists=.env src/index.js",
     "check:db": "node --env-file-if-exists=.env scripts/checkDatabase.js",
+    "pool": "node --env-file-if-exists=.env scripts/refillPool.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
   "engines": {
@@ -29,6 +30,7 @@
     "events": "^3.3.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
+    "fflate": "^0.8.2",
     "mongodb": "^7.9.1",
     "openai": "^7.63.0",
     "path-browserify": "^1.0.1",

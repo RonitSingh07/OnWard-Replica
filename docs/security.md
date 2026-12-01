@@ -34,6 +34,10 @@ Every path from the client goes through `resolveInside` (`server/src/utils/safeP
 anything that resolves outside the session's workspace (for example `../../private`). Only `.js`,
 `.json` and `.md` files up to 200 KB can be written.
 
+## Work done in VS Code
+
+A student may download the ticket as a `.zip` and import changed files. The download contains only what the editor already shows. The note inside it is written on the student's computer, so it decides nothing on the server: the import goes through the same path, type and size checks as a normal save, and the hidden tests run on the server. What happens on the student's computer, including help from other AI tools, cannot be seen, so the independence score covers only help asked for on OnWard.
+
 ## Known limits and next steps
 
 This is a hackathon prototype. Before production use:
@@ -57,3 +61,8 @@ Code from GitHub and npm is untrusted, so it never runs in Node.js:
 
 Known limits: a student's code shares the engine with the tests, so a determined student could tamper with a test's result;
 the reviewer still sees the change. The original fix is public on GitHub, so a student can look it up.
+
+New tickets are prepared every few hours (`services/discovery/pool.service.js`). Nothing it stores grows without end: at most
+15 tickets per role and language, 5 per search and 1500 remembered repositories, and none once the database holds 300 MB. The
+scheduled GitHub job reads `MONGODB_URI` from the repository's secrets, and only the step that runs the refill is given it.
+Packages of checked projects are read and bundled, never installed or run.

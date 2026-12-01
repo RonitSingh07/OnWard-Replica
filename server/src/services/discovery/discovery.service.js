@@ -14,7 +14,7 @@ import { loading } from '../../middleware/storage.js';
 import { loadTickets } from '../auth/account.service.js';
 import { discoveryCollection, repositoriesCollection } from '../../store/index.js';
 import { splitChange } from '../opensource/check.js';
-import { loadTicketsFor, prepareTicket, sessionOn, toPublicTicket } from '../opensource/tickets.service.js';
+import { isTicket, loadTicketsFor, prepareTicket, sessionOn, toPublicTicket } from '../opensource/tickets.service.js';
 import { changeDifficulty, measureChange, repositoryDifficulty, repositoryFacts, shownLevel } from './classify.js';
 import * as github from './githubClient.js';
 import { buildQueries, nextQueries } from './queries.js';
@@ -25,17 +25,16 @@ const RECHECK_MS = 7 * DAY;
 const COOLDOWN_MS = 10 * 60_000;
 const STALLED_MS = 9 * 60_000;
 // Checking runs code, so a search stops taking on more work after this long.
-const BUDGET_MS = 5 * 60_000;
 const ENOUGH_TICKETS = 2;
+/** What one search on the server may do. A search on a larger machine is given more, see pool.service.js. */
+export const SEARCH_LIMITS = Object.freeze({ budgetMs: 5 * 60_000, queries: 3, inspected: 30, deep: 10, kept: 3, tickets: 5 });
+/** Tickets kept ready per role and language. */
+export const POOL_SIZE = 15;
 const NEEDS_MORE =
   /\b(vi|jest)\.(mock|doMock|unstable_mockModule|useFakeTimers)\(|@testing-library|@vue\/test-utils|enzyme|react-dom|jsdom|happy-dom|supertest|playwright|puppeteer|cypress|child_process|\b(createServer|listen)\(|\bfs(\/promises)?['"]|fastify|toMatch(Inline)?Snapshot|proxyquire|sinon|\bnock\b|\bt\.(same|match)\(|from ['"](ava|tap|tape|uvu)/;
-const QUERIES_PER_RUN = 3;
 // Reading one file is cheap; reading the tree and the history is not.
-const MAX_INSPECTED = 30;
-const MAX_DEEP = 10;
 const MAX_DEEP_WITHOUT_TOKEN = 2;
 const READ_TOGETHER = 6;
-const ENOUGH_KEPT = 3;
 const MAX_CHANGES_READ = 10;
 const ENOUGH_CHANGES = 4;
 
@@ -44,7 +43,7 @@ const runId = (key) => `run:${key}`;
 const QUERIES_ID = 'queries';
 
 /** Without a token GitHub allows 60 requests an hour: enough to try it locally, not for a class. */
-const isConfigured = () => config.discovery.githubToken.length > 0 || config.nodeEnv !== 'production';
+export const isConfigured = () => config.discovery.githubToken.length > 0 || config.nodeEnv !== 'production';
 
 // One search at a time on this server; the others wait in line.
 let line = Promise.resolve();
@@ -82,7 +81,23 @@ export async function startDiscovery(request) {
     const minutes = Math.ceil((COOLDOWN_MS - sinceLast) / 60_000);
     throw AppError.conflict(`This search just ran. It can run again in ${minutes} min.`, 'SEARCHED_RECENTLY');
   }
+  if ((await loadTicketsFor(key)).length >= POOL_SIZE) {
+    throw AppError.conflict(`${POOL_SIZE} tickets are ready for this role and language, which is the most OnWard keeps.`, 'POOL_FULL');
+  }
+  enqueue(request, SEARCH_LIMITS);
+}
 
+/** Searches now, or once the search that is going on ends. @returns the finished run */
+export async function searchForPool(request, limits) {
+  const key = keyOf(request);
+  await loading(() => Promise.all([discoveryCollection.load(runId(key)), discoveryCollection.load(QUERIES_ID), repositoriesCollection.loadWhere('key', key)]));
+  const { run, done } = enqueue(request, limits);
+  await done;
+  return run;
+}
+
+function enqueue(request, limits) {
+  const key = keyOf(request);
   const now = new Date().toISOString();
   const run = discoveryCollection.save({
     id: runId(key),
@@ -95,10 +110,11 @@ export async function startDiscovery(request) {
     counts: { matching: 0, read: 0, suitable: 0, inspected: 0, checked: 0, kept: 0 },
     rejections: {},
   });
-  line = line.then(() => search(request, key, run)).catch(() => {});
+  line = line.then(() => search(request, key, run, limits)).catch(() => {});
+  return { run, done: line };
 }
 
-async function search(request, key, run) {
+async function search(request, key, run, limits) {
   const update = (changes) => {
     Object.assign(run, changes, { updatedAt: new Date().toISOString() });
     discoveryCollection.save(run);
@@ -109,8 +125,10 @@ async function search(request, key, run) {
 
   try {
     update({ status: 'running', stage: 'search' });
+    const ready = (await loadTicketsFor(key)).length;
+    run.room = Math.min(limits.tickets, POOL_SIZE - ready);
     await recheck(key);
-    const found = await findCandidates(request, run);
+    const found = await findCandidates(request, run, limits.queries);
     const suitable = [];
     for (const repo of found) {
       const reason = screenMetadata(repo, request);
@@ -121,13 +139,13 @@ async function search(request, key, run) {
     run.counts.suitable = suitable.length;
     update({ stage: 'inspect' });
 
-    const maxDeep = config.discovery.githubToken ? MAX_DEEP : MAX_DEEP_WITHOUT_TOKEN;
+    const maxDeep = config.discovery.githubToken ? limits.deep : MAX_DEEP_WITHOUT_TOKEN;
     // Repositories found before there was a sandbox are checked first.
     const waiting = [...(await findUnchecked(key)), ...shuffle(suitable)];
-    const stopAt = Date.now() + BUDGET_MS;
+    const stopAt = Date.now() + limits.budgetMs;
     let deep = 0;
     const enough = () =>
-      Date.now() > stopAt || run.counts.inspected >= MAX_INSPECTED || deep >= maxDeep || run.counts.kept >= ENOUGH_KEPT;
+      Date.now() > stopAt || run.counts.inspected >= limits.inspected || deep >= maxDeep || run.counts.kept >= limits.kept || run.room <= 0;
     const refuse = (repo, reason) => {
       reject(reason);
       repositoriesCollection.save({ id: String(repo.id), fullName: repo.full_name, checkedAt: new Date().toISOString(), state: 'rejected', reason });
@@ -149,6 +167,11 @@ async function search(request, key, run) {
         update({});
         let result = await readable(() => inspect(repo, request));
         if (!result.reason) result = await readable(() => proveChanges(repo, key, result, update, run));
+        // A student needed the sandbox: stop, and look at this repository again next time.
+        if (result.reason === 'interrupted') {
+          run.room = 0;
+          break;
+        }
         if (result.reason) {
           refuse(repo, result.reason);
         } else {
@@ -175,10 +198,10 @@ async function search(request, key, run) {
 }
 
 /** Runs the queries that have waited longest and merges what they return, without repeats. */
-async function findCandidates(request, run) {
+async function findCandidates(request, run, count) {
   const lastRun = discoveryCollection.get(QUERIES_ID)?.lastRun ?? {};
   const found = new Map();
-  for (const query of nextQueries(buildQueries(request), lastRun, QUERIES_PER_RUN)) {
+  for (const query of nextQueries(buildQueries(request), lastRun, count)) {
     let page = await github.searchRepositories(query.q, 1);
     run.counts.matching += page?.total_count ?? 0;
     const pages = Math.min(5, Math.floor((page?.total_count ?? 0) / 100));
@@ -262,18 +285,27 @@ async function inspect(repo, request) {
 async function proveChanges(repo, key, { candidates, repository }, update, run) {
   let ready = 0;
   for (const { pull, files, level } of candidates) {
-    if (ready >= ENOUGH_TICKETS) break;
+    if (ready >= ENOUGH_TICKETS || run.room <= 0) break;
+    if (isTicket(repo.full_name, pull.number)) continue;
     if (!(await suitsSandbox(repo.full_name, pull, files))) continue;
     run.counts.checked += 1;
     update({ stage: 'sandbox' });
-    const { ticket } = await prepareTicket({
+    const { ticket, reason } = await prepareTicket({
       repository: { id: String(repo.id), fullName: repo.full_name, license: repository.license },
       key,
       pull,
       files,
       level,
     });
-    if (ticket) ready += 1;
+    if (ticket) {
+      ready += 1;
+      run.room -= 1;
+    }
+    if (reason === 'interrupted' && ready === 0) return { reason };
+    if (reason === 'interrupted') {
+      run.room = 0;
+      break;
+    }
   }
   return ready > 0 ? { repository } : { reason: 'no_fix_proven' };
 }
@@ -313,7 +345,7 @@ const isActive = (run) =>
   ['queued', 'running'].includes(run.status) && Date.now() - new Date(run.updatedAt) < (run.status === 'queued' ? 10 * 60_000 : STALLED_MS);
 
 function toPublicRun(run) {
-  const { id, updatedAt, ...visible } = run;
+  const { id, updatedAt, room, ...visible } = run;
   // A restart cuts a search off; show that rather than an endless spinner.
   const cutOff = ['queued', 'running'].includes(run.status) && !isActive(run);
   return { ...visible, ...(cutOff && { status: 'failed', error: { code: 'INTERRUPTED', retryAt: null } }) };

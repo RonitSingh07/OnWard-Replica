@@ -1,6 +1,6 @@
 /** Open-source tickets: real past fixes that were proven in the sandbox and can be solved in the workspace. */
 
-import { createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../../config/env.js';
@@ -20,9 +20,8 @@ const SHA = /^[0-9a-f]{40}$/;
 
 export const isOpenSource = (simulationId) => String(simulationId).startsWith(PREFIX);
 
-/** The number of the fix would lead straight to the answer, so the id does not show it. */
-export const ticketId = (fullName, number) =>
-  PREFIX + createHash('sha256').update(`${config.recordSecret}:${fullName}#${number}`).digest('hex').slice(0, 16);
+/** The number of the fix would lead straight to the answer, so the id has nothing to do with it. */
+const newTicketId = () => PREFIX + randomBytes(8).toString('hex');
 
 /**
  * Checks one merged change. @returns {Promise<{ ticket: object } | { reason: string }>}
@@ -44,7 +43,7 @@ export async function prepareTicket({ repository, key, pull, files, level }) {
 
     const relevantFiles = split.solutionPaths.filter((name) => fs.existsSync(path.join(baseDirectory, name)));
     const text = await writeTicketText({ fullName: repository.fullName, pull, files, ...split, acceptance: checked.acceptance });
-    const id = ticketId(repository.fullName, pull.number);
+    const id = newTicketId();
     return {
       ticket: ticketsCollection.save({
         id,
@@ -88,9 +87,13 @@ export async function improveText(ticket) {
   }
 }
 
+/** Whether this fix is a ticket already. */
+export const isTicket = (fullName, number) =>
+  ticketsCollection.filter((ticket) => ticket.fullName === fullName && ticket.pull === number).length > 0;
+
 export async function loadTicketsFor(key) {
   await loading(() => ticketsCollection.loadWhere('key', key));
-  return ticketsCollection.filter((ticket) => ticket.key === key);
+  return ticketsCollection.filter((ticket) => ticket.key === key && !ticket.retired);
 }
 
 /** Call before anything that reads the ticket or its project. */
@@ -174,7 +177,7 @@ export const toPublicTicket = (ticket, unfinished) => ({
 export async function countReady() {
   await loading(() => ticketsCollection.loadAll());
   const counts = {};
-  for (const ticket of ticketsCollection.filter(() => true)) {
+  for (const ticket of ticketsCollection.filter((entry) => !entry.retired)) {
     const [roleId, language] = ticket.key.split(':');
     const languages = (counts[roleId] ??= {});
     const levels = (languages[language] ??= { easy: 0, medium: 0, hard: 0 });

@@ -118,3 +118,21 @@ test('text that quotes the fix is refused', () => {
   assert.equal(leaksFix({ summary: 'fine', hints: ['try return items.reduce((a, b) => a + b.price, 0);'] }, fix), true);
   assert.equal(leaksFix({ summary: 'Totals are wrong. context line that stays here', hints: ['look at it'] }, fix), false);
 });
+
+test('a student never waits for a check of a future ticket', async () => {
+  const slow = path.join(root, 'slow');
+  writeProject(slow, { 'package.json': '{}', 'a.test.js': "import { test } from 'node:test'; test('slow', () => { const end = Date.now() + 20_000; while (Date.now() < end); });" });
+  const quick = path.join(root, 'quick');
+  writeProject(quick, { 'package.json': '{}', 'a.test.js': "import { test } from 'node:test'; test('quick', () => {});" });
+  const job = (projectDirectory) => ({ projectDirectory, cacheDirectory: path.join(root, 'cache'), testPaths: ['a.test.js'] });
+
+  const background = runInSandbox({ ...job(slow), background: true }, 30_000);
+  const queued = runInSandbox({ ...job(slow), background: true }, 30_000);
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  const startedAt = Date.now();
+  const student = await runInSandbox(job(quick), 30_000);
+  assert.deepEqual(passed(student.files[0]), { quick: true });
+  assert.ok(Date.now() - startedAt < 10_000);
+  assert.equal((await background).interrupted, true);
+  assert.equal((await queued).interrupted, true);
+});
