@@ -9,6 +9,7 @@ import { splitChange } from '../src/services/opensource/check.js';
 import { toResult } from '../src/services/opensource/run.js';
 import { leaksFix } from '../src/services/opensource/ticketText.js';
 import { runInSandbox } from '../src/services/sandbox/index.js';
+import { treeMegabytes } from '../src/services/sandbox/memory.js';
 import { writeProject } from './support/sampleProject.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'onward-sandbox-test-'));
@@ -135,4 +136,21 @@ test('a student never waits for a check of a future ticket', async () => {
   assert.ok(Date.now() - startedAt < 10_000);
   assert.equal((await background).interrupted, true);
   assert.equal((await queued).interrupted, true);
+});
+
+test('memory is counted for a process and everything it started, and nothing else', () => {
+  const proc = fs.mkdtempSync(path.join(os.tmpdir(), 'proc-'));
+  const add = (pid, parent, kilobytes) => {
+    fs.mkdirSync(path.join(proc, String(pid)));
+    fs.writeFileSync(path.join(proc, String(pid), 'status'), `Name:\tnode\nPPid:\t${parent}\nVmRSS:\t  ${kilobytes} kB\n`);
+  };
+  add(1, 0, 102_400);
+  add(20, 1, 10_240);
+  add(21, 20, 20_480);
+  add(22, 21, 1_024);
+  fs.mkdirSync(path.join(proc, 'net'));
+  assert.equal(treeMegabytes(20, proc), 31);
+  assert.equal(treeMegabytes(99, proc), null);
+  assert.equal(treeMegabytes(20, path.join(proc, 'missing')), null);
+  fs.rmSync(proc, { recursive: true });
 });

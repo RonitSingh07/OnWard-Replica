@@ -44,16 +44,19 @@ export async function checkChange({ baseDirectory, fixDirectory, cacheDirectory,
 
     const before = await runInSandbox(job, RUN_MS);
     if (before.interrupted) return { reason: 'interrupted' };
+    if (before.tooHeavy) return { reason: 'too_heavy' };
     if (before.files.length !== testPaths.length) return { reason: before.timedOut ? 'too_slow' : 'could_not_run' };
     if (before.files.some((file) => file.status !== 'completed')) return { reason: 'does_not_load' };
 
     copyFiles(fixDirectory, work, solutionPaths);
     const after = await runInSandbox({ ...job, lock: before.lock }, RUN_MS);
     if (after.interrupted) return { reason: 'interrupted' };
+    if (after.tooHeavy) return { reason: 'too_heavy' };
     if (after.files.some((file) => file.status !== 'completed')) return { reason: 'does_not_load' };
     const again = await runInSandbox({ ...job, lock: after.lock }, RUN_MS);
 
     if (again.interrupted) return { reason: 'interrupted' };
+    if (again.tooHeavy) return { reason: 'too_heavy' };
     if ([before, after, again].some((run) => run.cpuMs > MAX_CPU_MS)) return { reason: 'too_slow' };
 
     const was = outcomes(before);

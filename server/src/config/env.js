@@ -29,8 +29,9 @@ const envSchema = z.object({
   // Tried in order when the main model is overloaded, rate limited or slow.
   GEMINI_FALLBACK_MODELS: z.string().default('gemini-3.7-flash,gemini-3.5-flash-lite'),
   // Students' work is kept in MongoDB when this is set, otherwise in files (which a free host wipes on restart).
-  // How often new open-source tickets are looked for, in hours. 0 turns it off.
-  POOL_HOURS: z.coerce.number().min(0).max(168).default(3),
+  // How often this server itself looks for new open-source tickets, in hours. Off (0): checking projects needs
+  // more memory and processor than a free server has, so the scheduled GitHub job does it.
+  POOL_HOURS: z.coerce.number().min(0).max(168).default(0),
   MONGODB_URI: z.string().trim().default(''),
   MONGODB_DATABASE: z.string().trim().min(1).default('onward'),
   // Read-only and without any permissions: used only to search public repositories.

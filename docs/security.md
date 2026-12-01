@@ -62,7 +62,8 @@ Code from GitHub and npm is untrusted, so it never runs in Node.js:
 Known limits: a student's code shares the engine with the tests, so a determined student could tamper with a test's result;
 the reviewer still sees the change. The original fix is public on GitHub, so a student can look it up.
 
-New tickets are prepared every few hours (`services/discovery/pool.service.js`). Nothing it stores grows without end: at most
+New tickets are prepared every few hours by a scheduled GitHub job, not by the API: checking a project can need more
+memory than a free server has, and such checks are stopped at 250 MB (`services/discovery/pool.service.js`). Nothing it stores grows without end: at most
 15 tickets per role and language, 5 per search and 1500 remembered repositories, and none once the database holds 300 MB. The
 scheduled GitHub job reads `MONGODB_URI` from the repository's secrets, and only the step that runs the refill is given it.
 Packages of checked projects are read and bundled, never installed or run.
