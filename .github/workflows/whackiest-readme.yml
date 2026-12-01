@@ -1,0 +1,31 @@
+name: wHACKiest README
+
+# Runs when something the README describes changes. A README-only push does not start it.
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - README.md
+      - '**/package-lock.json'
+      - '.whack/**'
+      - 'tools/whack/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: whackiest-readme-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./tools/whack

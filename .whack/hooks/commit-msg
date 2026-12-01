@@ -1,0 +1,11 @@
+#!/bin/sh
+# installed by whack
+root=$(git rev-parse --show-toplevel) || exit 0
+# A hook in .git/hooks still runs first. It is found at run time, so this file works on every machine.
+old="$(git rev-parse --git-common-dir)/hooks/commit-msg"
+if [ -x "$old" ]; then "$old" "$@" || exit $?; fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "whack: Node.js was not found, so this commit is not checked." >&2
+  exit 0
+fi
+exec node "$root/tools/whack/bin/whack.js" hook commit-msg "$@"
