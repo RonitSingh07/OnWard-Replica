@@ -38,6 +38,21 @@ hailing, Libris library lending), each codebase with five different bugs at easy
 The record shows *how* the student worked, not just the result: tests passed, hint level used,
 questions asked, test runs and time spent.
 
+<!-- whack:begin pages 82e01762 -->
+## Screens
+
+| Screen | Source |
+|---|---|
+| Briefing | [client/src/features/briefing/BriefingPage.jsx](client/src/features/briefing/BriefingPage.jsx) |
+| Codespace | [client/src/features/codespace/CodespacePage.jsx](client/src/features/codespace/CodespacePage.jsx) |
+| Landing | [client/src/features/landing/LandingPage.jsx](client/src/features/landing/LandingPage.jsx) |
+| Open source | [client/src/features/opensource/OpenSourcePage.jsx](client/src/features/opensource/OpenSourcePage.jsx) |
+| Profile | [client/src/features/profile/ProfilePage.jsx](client/src/features/profile/ProfilePage.jsx) |
+| Record | [client/src/features/record/RecordPage.jsx](client/src/features/record/RecordPage.jsx) |
+| Review | [client/src/features/review/ReviewPage.jsx](client/src/features/review/ReviewPage.jsx) |
+| Tasks | [client/src/features/tasks/TasksPage.jsx](client/src/features/tasks/TasksPage.jsx) |
+<!-- whack:end pages -->
+
 ## Design principles
 
 - **Tests decide, AI explains.** Pass or fail comes from deterministic tests, never from a model.
@@ -95,6 +110,33 @@ built from the ticket.
 ```bash
 npm test               # server tests + every simulation's project tests
 ```
+
+<!-- whack:begin environment 29c483c2 -->
+## Environment variables
+
+| Variable | Purpose | Found in |
+|---|---|---|
+| `VITE_API_BASE_URL` | Base URL of the OnWard API. | [client/.env.example](client/.env.example) |
+| `PORT` | Port the API listens on. | [server/.env.example](server/.env.example) |
+| `CLIENT_ORIGIN` | Origin of the web client, used for CORS. | [server/.env.example](server/.env.example) |
+| `GITHUB_CLIENT_ID` | Sign-in (optional). | [server/.env.example](server/.env.example) |
+| `GITHUB_CLIENT_SECRET` |   | [server/.env.example](server/.env.example) |
+| `GOOGLE_CLIENT_ID` | Google: https://console.cloud.google.com/apis/credentials, callback {CLIENT_ORIGIN}/api/auth/google/callback | [server/.env.example](server/.env.example) |
+| `GOOGLE_CLIENT_SECRET` |   | [server/.env.example](server/.env.example) |
+| `MONGODB_URI` | MongoDB (optional). | [server/.env.example](server/.env.example) |
+| `MONGODB_DATABASE` |   | [server/.env.example](server/.env.example) |
+| `GITHUB_DISCOVERY_TOKEN` | Open-source discovery (optional). | [server/.env.example](server/.env.example) |
+| `POOL_HOURS` | How often this server itself looks for new open-source tickets, in hours. | [server/.env.example](server/.env.example) |
+| `OPENAI_API_KEY` | OpenAI (optional, tried first). | [server/.env.example](server/.env.example) |
+| `OPENAI_MODEL` |   | [server/.env.example](server/.env.example) |
+| `OPENAI_REASONING_EFFORT` | minimal, low, medium or high; empty for models without reasoning. | [server/.env.example](server/.env.example) |
+| `GEMINI_API_KEY` | Google Gemini (optional, used when OpenAI is not set or not answering). | [server/.env.example](server/.env.example) |
+| `GEMINI_MODEL` |   | [server/.env.example](server/.env.example) |
+| `GEMINI_FALLBACK_MODELS` | Used in order when the main model is busy or rate limited. | [server/.env.example](server/.env.example) |
+| `RECORD_SECRET` | Secret used to sign Verified Work Records. | [server/.env.example](server/.env.example) |
+| `TEST_RUN_TIMEOUT_SECONDS` | Maximum seconds a test run may take before it is stopped. | [server/.env.example](server/.env.example) |
+| `ELEVENLABS_API_KEY` | Voices (optional). | [server/.env.example](server/.env.example) |
+<!-- whack:end environment -->
 
 ## Deployment
 
