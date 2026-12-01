@@ -11,7 +11,7 @@ import * as workspace from '../services/workspace.service.js';
 const { SESSION_STATUS } = sessionService;
 
 export async function createSession(req, res) {
-  const session = await sessionService.createSession(req.valid.body);
+  const session = await sessionService.createSession(req.valid.body, req.user);
   res.status(201).json({ session: sessionService.toPublicSession(session) });
 }
 

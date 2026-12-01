@@ -23,7 +23,7 @@ let introPlayed = false;
 function shouldPlayIntro() {
   const params = new URLSearchParams(window.location.search);
   // Arriving to start a ticket (from the results or record page) goes straight to the form.
-  const turnedOff = params.get('intro') === 'off' || params.has('start');
+  const turnedOff = params.get('intro') === 'off' || params.has('start') || params.has('signin');
   return !introPlayed && !turnedOff && window.location.pathname === '/' && !prefersReducedMotion();
 }
 

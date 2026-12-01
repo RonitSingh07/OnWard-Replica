@@ -15,6 +15,10 @@ export class AppError extends Error {
     return new AppError(400, code, message);
   }
 
+  static forbidden(message, code = 'FORBIDDEN') {
+    return new AppError(403, code, message);
+  }
+
   static notFound(message, code = 'NOT_FOUND') {
     return new AppError(404, code, message);
   }

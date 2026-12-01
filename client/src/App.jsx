@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import BriefingPage from './features/briefing/BriefingPage.jsx';
 import CodespacePage from './features/codespace/CodespacePage.jsx';
@@ -5,11 +6,20 @@ import LandingPage from './features/landing/LandingPage.jsx';
 import ProfilePage from './features/profile/ProfilePage.jsx';
 import RecordPage from './features/record/RecordPage.jsx';
 import ReviewPage from './features/review/ReviewPage.jsx';
+import SignInDialog from './components/account/SignInDialog.jsx';
+import SignInNotice from './components/account/SignInNotice.jsx';
+import { refreshAccount } from './lib/account.js';
 import ServerWakeNotice from './components/ui/ServerWakeNotice.jsx';
 
 export default function App() {
+  useEffect(() => {
+    refreshAccount();
+  }, []);
+
   return (
     <>
+      <SignInDialog />
+      <SignInNotice />
       <ServerWakeNotice />
       <Routes>
         <Route path="/" element={<LandingPage />} />

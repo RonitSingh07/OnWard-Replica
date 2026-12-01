@@ -14,6 +14,11 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(5050),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+  // Sign-in is offered for each provider whose id and secret are both set.
+  GITHUB_CLIENT_ID: z.string().trim().default(''),
+  GITHUB_CLIENT_SECRET: z.string().trim().default(''),
+  GOOGLE_CLIENT_ID: z.string().trim().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().trim().default(''),
   // OpenAI is tried first when its key is set; Gemini next; then the prepared answers.
   OPENAI_API_KEY: z.string().default(''),
   OPENAI_MODEL: z.string().default('gpt-5.4-mini'),
@@ -40,7 +45,11 @@ const env = parsed.data;
 export const config = Object.freeze({
   nodeEnv: env.NODE_ENV,
   port: env.PORT,
-  clientOrigin: env.CLIENT_ORIGIN,
+  clientOrigin: env.CLIENT_ORIGIN.replace(/\/+$/, ''),
+  auth: Object.freeze({
+    github: Object.freeze({ clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }),
+    google: Object.freeze({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }),
+  }),
   openai: Object.freeze({
     apiKey: env.OPENAI_API_KEY,
     model: env.OPENAI_MODEL,

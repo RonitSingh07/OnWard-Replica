@@ -8,7 +8,7 @@
  * "waking up" note (see onServerWaking).
  */
 
-const BASE_URL = `${import.meta.env.VITE_API_BASE_URL ?? ''}/api`;
+export const BASE_URL = `${import.meta.env.VITE_API_BASE_URL ?? ''}/api`;
 const RETRY_DELAYS_MS = [2000, 4000, 6000, 8000, 10000, 15000, 15000, 15000];
 const SLOW_AFTER_MS = 3500;
 const WAKING_STATUSES = new Set([502, 503, 504]);

@@ -19,14 +19,17 @@ export const SESSION_STATUS = Object.freeze({
   SUBMITTED: 'submitted',
 });
 
-export async function createSession({ studentName, difficulty, roleId }) {
+/** A signed-in student's ticket carries their account and its name; a guest's carries the name they typed. */
+export async function createSession({ studentName, difficulty, roleId }, user = null) {
   const { simulationId, issue } = issueCatalog.pickTicket(roleId, difficulty);
   const simulationName = issueCatalog.getSimulationName(simulationId);
   const ticket = await manager.writeTicket({ simulationName, publicIssue: issueCatalog.toPublicIssue(issue) });
 
   return sessionsCollection.save({
     id: createId('ses'),
-    studentName,
+    ownerId: user?.id ?? null,
+    account: user ? { provider: user.provider, login: user.login } : null,
+    studentName: user?.name ?? studentName,
     roleId,
     simulationId,
     simulationName,
@@ -135,9 +138,10 @@ export async function askTeammate(sessionId, { teammate: teammateId, message, fi
 
 /** The session as the client may see it. */
 export function toPublicSession(session) {
-  const { issueId, reviews = [], ...visible } = session;
+  const { issueId, ownerId = null, reviews = [], ...visible } = session;
   return {
     ...visible,
+    owned: ownerId !== null,
     reviews: reviews.map(toPublicReview),
     maxHintLevel: issueCatalog.MAX_HINT_LEVEL,
     suggestions: suggestedQuestions(),

@@ -58,6 +58,11 @@ export default function RecordPage() {
               <p className="mt-1 text-[15px] text-muted">
                 {record.role} on {record.simulation}
               </p>
+              {verified && record.account && (
+                <p className="mt-1 text-sm text-muted">
+                  {record.account.provider === 'github' ? `GitHub account @${record.account.login}` : 'Signed in with Google'}
+                </p>
+              )}
             </div>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${

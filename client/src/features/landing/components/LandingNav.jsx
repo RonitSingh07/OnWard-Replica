@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { openSignIn } from '../../../lib/account.js';
+import { useProfile } from '../../../lib/profile.js';
 import { pathForSession } from '../../../lib/sessionRoutes.js';
 import { NAV_LINKS } from '../content.js';
 import Mark from '../../../components/brand/Mark.jsx';
 
 /** A small floating pill, fixed so it travels with the scroll. Its shadow deepens once the page scrolls. */
 export default function LandingNav({ onStart, returnPoint, inert }) {
+  const { user } = useProfile();
   const resume = resumeLink(returnPoint);
   const [raised, setRaised] = useState(false);
   const [activeId, setActiveId] = useState(null);
@@ -45,13 +48,18 @@ export default function LandingNav({ onStart, returnPoint, inert }) {
           ))}
         </nav>
         {resume && (
-          <Link to={resume.to} className="key key--small nav__resume">
-            {resume.label}
+          <Link to={resume.to} className="key key--small nav__resume" aria-label={`Continue ${resume.ticket}`}>
+            Continue<span className="nav__ticket">{resume.ticket}</span>
           </Link>
         )}
         <Link to="/profile" className="key key--small nav__resume">
           Profile
         </Link>
+        {!user && (
+          <button type="button" className="key key--small nav__resume nav__signin" onClick={() => openSignIn()}>
+            Sign in
+          </button>
+        )}
         <button type="button" className="key key--small key--primary" onClick={onStart}>
           Start
         </button>
@@ -68,7 +76,7 @@ export function LandingMark() {
 /** Where a returning visitor left off: their unfinished ticket, if any. */
 function resumeLink(returnPoint) {
   if (returnPoint?.active) {
-    return { to: pathForSession(returnPoint.active), label: `Continue ${returnPoint.active.issueId}` };
+    return { to: pathForSession(returnPoint.active), ticket: returnPoint.active.issueId };
   }
   return null;
 }

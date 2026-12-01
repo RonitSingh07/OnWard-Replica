@@ -81,6 +81,8 @@ export async function submit(sessionId) {
   const submittedAt = new Date();
   const record = recordService.issueRecord({
     studentName: session.studentName,
+    // Signed with the rest, so a record shows which account did the work. Guests have none.
+    ...(session.account && { account: session.account }),
     role: ROLE_TITLES[session.roleId],
     simulation: session.simulationName,
     task: {

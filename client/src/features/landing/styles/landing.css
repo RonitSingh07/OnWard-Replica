@@ -214,6 +214,7 @@
 }
 .nav .key {
   min-height: 40px;
+  white-space: nowrap;
   border-radius: 999px;
 }
 .nav__resume {
@@ -2491,6 +2492,13 @@ button.rcard:focus-visible {
 
 /* ── smaller screens ── */
 @media (max-width: 60rem) {
+  /* The section links do not fit beside Continue, Profile, Sign in and Start. */
+  .nav__links {
+    display: none;
+  }
+  .nav__bar .wordmark {
+    margin-right: auto;
+  }
   .hero__grid,
   .record,
   .crew {
@@ -2548,18 +2556,25 @@ button.rcard:focus-visible {
   }
 }
 @media (max-width: 40rem) {
-  .nav__links {
+  /* Phones sign in from the Profile page. */
+  .nav__signin {
     display: none;
   }
   .nav {
     width: calc(100% - var(--space-sm) * 2);
   }
+  /* Room for Continue, Profile and Start together on a narrow phone. */
+  .nav__ticket {
+    display: none;
+  }
+  .nav .key {
+    padding-inline: var(--space-sm);
+    font-size: var(--text-sm);
+  }
   .nav__bar {
     justify-content: space-between;
     gap: var(--space-xs);
-  }
-  .nav__bar .wordmark {
-    margin-right: auto;
+    padding-left: var(--space-sm);
   }
   .sheet {
     padding: var(--space-lg);
@@ -2585,5 +2600,12 @@ button.rcard:focus-visible {
   }
   .crew__item {
     padding: var(--space-sm);
+  }
+}
+@media (max-width: 23rem) {
+  /* The narrowest phones show the mark alone while there is a ticket to continue. */
+  .nav__bar:has(.nav__ticket) .wordmark {
+    gap: 0;
+    font-size: 0;
   }
 }

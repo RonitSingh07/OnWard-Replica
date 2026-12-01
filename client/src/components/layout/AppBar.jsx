@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { ROLES } from '../../lib/constants.js';
-import { guestProfile, initials, useProfile } from '../../lib/profile.js';
+import { openSignIn } from '../../lib/account.js';
+import { guestProfile, useProfile } from '../../lib/profile.js';
+import Avatar from '../account/Avatar.jsx';
 import Mark from '../brand/Mark.jsx';
 
 /** The dark OnWard bar above the briefing and results pages: logo, where you are, and the page's actions. */
 export default function AppBar({ session, note, children }) {
-  const { profile: saved, history } = useProfile();
+  const { user, profile: saved, history } = useProfile();
   const profile = saved ?? guestProfile(history);
   const role = session ? (ROLES.find((item) => item.id === session.roleId)?.title ?? session.roleId) : null;
 
@@ -32,13 +34,22 @@ export default function AppBar({ session, note, children }) {
         <span className="flex-1" />
         {note && <span className="hidden text-xs text-faint md:inline">{note}</span>}
         {children}
+        {!user && (
+          <button
+            type="button"
+            onClick={() => openSignIn()}
+            className="hidden h-8 shrink-0 rounded-md px-2.5 text-sm font-medium text-paper-2 hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-accent sm:block"
+          >
+            Sign in
+          </button>
+        )}
         <Link
           to="/profile"
           title={`${profile.name}: your profile`}
           aria-label="Your profile"
           className="grid size-8 shrink-0 place-items-center rounded-full bg-paper-2 font-display text-xs font-semibold text-ink hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          {initials(profile.name)}
+          <Avatar name={profile.name} url={profile.avatarUrl} />
         </Link>
       </div>
     </header>

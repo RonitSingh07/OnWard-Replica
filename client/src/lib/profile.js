@@ -1,17 +1,18 @@
 /**
- * The student's profile and ticket history, kept in this browser (no account, no database).
- * The profile is a name, an email and a role. The history is one summary per submitted ticket,
- * kept per email, so logging out and back in with the same email brings the tickets back.
+ * The student's profile and ticket history. A guest's are kept in this browser. A signed-in student's
+ * come from their account, with a copy here (kept per account) so they show at once.
+ * The history is one summary per submitted ticket.
  */
 
 import { useSyncExternalStore } from 'react';
 
 const PROFILE_KEY = 'onward:profile';
 const LEGACY_HISTORY_KEY = 'onward:history';
-const RETURN_KEY = 'onward:return';
+const ACCOUNT_KEY = 'onward:account';
 const MAX_HISTORY = 200;
 const listeners = new Set();
 
+const accountHistoryKey = (userId) => `onward:history:${userId}`;
 const historyKey = (email) => `onward:history:${(email ?? 'guest').trim().toLowerCase()}`;
 
 /** @returns {{ name: string, email: string, roleId: string, createdAt: string } | null} */
@@ -40,10 +41,24 @@ export function readHistory() {
   return read(currentHistoryKey(), []);
 }
 
-/** Adds a submitted session to the history once. */
+/** Remembers who the server says is signed in (null for a guest). */
+export function setAccountUser(user) {
+  write(ACCOUNT_KEY, user);
+}
+
+/** Adds the account's tickets from the server to the copy kept here. */
+export function mergeAccountHistory(fromServer) {
+  const key = currentHistoryKey();
+  const known = new Set(fromServer.map((entry) => entry.sessionId));
+  const onlyHere = read(key, []).filter((entry) => !known.has(entry.sessionId));
+  write(key, newestFirst([...fromServer, ...onlyHere]));
+}
+
+/** Adds a submitted session to the history once: an account's ticket to the account, a guest's to the guest. */
 export function addToHistory(session) {
   if (session.status !== 'submitted' || !session.result) return;
-  const key = currentHistoryKey();
+  const user = read(ACCOUNT_KEY, null);
+  const key = session.owned && user ? accountHistoryKey(user.id) : historyKey(readProfile()?.email);
   const history = read(key, []);
   if (history.some((entry) => entry.sessionId === session.id)) return;
 
@@ -62,8 +77,11 @@ export function addToHistory(session) {
     hintsUsed: session.hintLevel,
     submittedAt: session.submittedAt ?? new Date().toISOString(),
   };
-  const sorted = [entry, ...history].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
-  write(key, sorted.slice(0, MAX_HISTORY));
+  write(key, newestFirst([entry, ...history]));
+}
+
+function newestFirst(entries) {
+  return [...entries].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)).slice(0, MAX_HISTORY);
 }
 
 /**
@@ -84,8 +102,11 @@ export function guestProfile(history) {
 /** Re-renders when the profile or history changes, in this tab or another. */
 export function useProfile() {
   const profile = useSyncExternalStore(subscribe, () => localStorageSnapshot(PROFILE_KEY));
-  const history = useSyncExternalStore(subscribe, () => localStorageSnapshot(currentHistoryKey()));
-  return { profile: parse(profile, null), history: parse(history, []) };
+  const account = useSyncExternalStore(subscribe, () => localStorageSnapshot(ACCOUNT_KEY));
+  const rawHistory = useSyncExternalStore(subscribe, () => localStorageSnapshot(currentHistoryKey()));
+  const history = parse(rawHistory, []);
+  const user = parse(account, null);
+  return { user, profile: user ? { ...guestProfile(history), ...user } : parse(profile, null), history };
 }
 
 /** Totals for the profile page. */
@@ -95,7 +116,9 @@ export function summarise(history) {
   return {
     tickets: history.length,
     resolved: resolved.length,
-    average: history.length ? Math.round(history.reduce((sum, entry) => sum + entry.score.total, 0) / history.length) : 0,
+    average: history.length
+      ? Math.round(history.reduce((sum, entry) => sum + entry.score.total, 0) / history.length)
+      : 0,
     best: history.reduce((best, entry) => Math.max(best, entry.score.total), 0),
     ...streaks(days),
     days,
@@ -203,7 +226,7 @@ export function badgesFor(history, stats) {
 function subscribe(listener) {
   listeners.add(listener);
   const onStorage = (event) => {
-    if (event.key === PROFILE_KEY || event.key?.startsWith('onward:history')) listener();
+    if (event.key === PROFILE_KEY || event.key === ACCOUNT_KEY || event.key?.startsWith('onward:history')) listener();
   };
   window.addEventListener('storage', onStorage);
   return () => {
@@ -214,7 +237,8 @@ function subscribe(listener) {
 
 /** Where the signed-in student's tickets live. */
 function currentHistoryKey() {
-  return historyKey(readProfile()?.email);
+  const user = read(ACCOUNT_KEY, null);
+  return user ? accountHistoryKey(user.id) : historyKey(readProfile()?.email);
 }
 
 /** History saved before tickets were kept per email moves to the signed-in student, once. */

@@ -28,6 +28,12 @@ export function createJsonCollection(filePath) {
       persist();
       return structuredClone(record);
     },
+    filter(matches) {
+      return [...records.values()].filter(matches).map((record) => structuredClone(record));
+    },
+    delete(id) {
+      if (records.delete(id)) persist();
+    },
   };
 }
 

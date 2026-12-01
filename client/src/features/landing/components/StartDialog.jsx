@@ -3,21 +3,29 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { sessionsApi } from '../../../api/sessionsApi.js';
 import { simulationsApi } from '../../../api/simulationsApi.js';
+import { openSignIn } from '../../../lib/account.js';
+import { useProfile } from '../../../lib/profile.js';
 import { pathForSession } from '../../../lib/sessionRoutes.js';
 import { DIFFICULTIES } from '../content.js';
 
 const ROLE_OPTIONS = [
-  { id: 'frontend-developer', title: 'Frontend developer', line: 'Components, state, accessibility', Icon: PanelsTopLeft },
+  {
+    id: 'frontend-developer',
+    title: 'Frontend developer',
+    line: 'Components, state, accessibility',
+    Icon: PanelsTopLeft,
+  },
   { id: 'backend-developer', title: 'Backend developer', line: 'APIs, business rules, data', Icon: Server },
 ];
 
 /**
- * The start form, in a native <dialog> so focus and Escape work for free. No sign-up: pick a role
- * and difficulty and go. The name is optional and only appears on the work record.
+ * The start form, in a native <dialog> so focus and Escape work for free. Guests pick a role and
+ * difficulty and go, with an optional name for the record. Signed in, the account's name is used.
  */
 export default function StartDialog({ open, initialDifficulty = 'easy', initialRole, onClose }) {
   const dialogRef = useRef(null);
   const navigate = useNavigate();
+  const { user } = useProfile();
   const [studentName, setStudentName] = useState('');
   const [difficulty, setDifficulty] = useState('easy');
   const [roleId, setRoleId] = useState(initialRole ?? 'frontend-developer');
@@ -77,30 +85,30 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
           </button>
         </header>
 
-        <label className="field">
-          <span className="field__label">Your name, for the work record (optional)</span>
-          <input
-            name="name"
-            autoComplete="name"
-            maxLength={60}
-            placeholder="Guest"
-            value={studentName}
-            onChange={(event) => setStudentName(event.target.value)}
-          />
-        </label>
+        {user ? (
+          <p className="dialog__role">
+            Signed in as <strong>{user.name}</strong>. This ticket is saved to your account.
+          </p>
+        ) : (
+          <label className="field">
+            <span className="field__label">Your name, for the work record (optional)</span>
+            <input
+              name="name"
+              autoComplete="name"
+              maxLength={60}
+              placeholder="Guest"
+              value={studentName}
+              onChange={(event) => setStudentName(event.target.value)}
+            />
+          </label>
+        )}
 
         <fieldset className="choice">
           <legend className="field__label">Role</legend>
           <div className="rolepick">
             {ROLE_OPTIONS.map(({ id, title, line, Icon }) => (
               <label key={id} className="rolepick__option">
-                <input
-                  type="radio"
-                  name="role"
-                  value={id}
-                  checked={roleId === id}
-                  onChange={() => setRoleId(id)}
-                />
+                <input type="radio" name="role" value={id} checked={roleId === id} onChange={() => setRoleId(id)} />
                 <span className="rolepick__card">
                   <Icon aria-hidden="true" />
                   <span className="rolepick__title">{title}</span>
@@ -131,8 +139,8 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
 
         {roleApps.length > 0 && (
           <p className="dialog__role">
-            {ticketCount} tickets across {roleApps.map((simulation) => simulation.name).join(', ')}. You get one
-            at random.
+            {ticketCount} tickets across {roleApps.map((simulation) => simulation.name).join(', ')}. You get one at
+            random.
           </p>
         )}
 
@@ -145,6 +153,18 @@ export default function StartDialog({ open, initialDifficulty = 'easy', initialR
         <button type="submit" className="key key--primary key--wide" disabled={submitting}>
           {submitting ? 'Writing your ticket…' : 'Get my ticket'}
         </button>
+        {!user && (
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              onClose();
+              openSignIn('/?start');
+            }}
+          >
+            Sign in to keep your progress
+          </button>
+        )}
       </form>
     </dialog>
   );

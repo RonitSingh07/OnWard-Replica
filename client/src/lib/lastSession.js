@@ -42,6 +42,15 @@ export function forgetActiveSession(sessionId) {
   }
 }
 
+/** Forgets the way back in, when a student signs out. */
+export function forgetReturnPoint() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing to forget when storage is unavailable.
+  }
+}
+
 /** Saves a signed copy of a new record in this browser, so it outlives a server restart. */
 function keepCopyOf(recordId) {
   if (readRecordCopy(recordId)) return;

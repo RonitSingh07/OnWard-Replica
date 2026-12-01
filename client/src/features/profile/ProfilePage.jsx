@@ -9,10 +9,10 @@ import TicketList from './TicketList.jsx';
 
 /**
  * The student's profile: their level, streak and badges, a year of activity, their score trend
- * and every ticket they submitted. No sign-in: it is built from the tickets kept in this browser.
+ * and every ticket they submitted, from their account or, for a guest, from this browser.
  */
 export default function ProfilePage() {
-  const { profile: saved, history } = useProfile();
+  const { user, profile: saved, history } = useProfile();
   const profile = saved ?? guestProfile(history);
   const [day, setDay] = useState(null);
 
@@ -24,7 +24,7 @@ export default function ProfilePage() {
   return (
     <Shell>
       <main className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-5 sm:px-6">
-        <ProfileBanner profile={profile} stats={stats} level={level} since={since} />
+        <ProfileBanner user={user} profile={profile} stats={stats} level={level} since={since} />
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
