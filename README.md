@@ -38,13 +38,14 @@ hailing, Libris library lending), each codebase with five different bugs at easy
 The record shows *how* the student worked, not just the result: tests passed, hint level used,
 questions asked, test runs and time spent.
 
-<!-- whack:begin pages 17833f66 -->
+<!-- whack:begin pages 5d548824 -->
 ## Screens
 
 | Screen | Source |
 |---|---|
 | Briefing | [client/src/features/briefing/BriefingPage.jsx](client/src/features/briefing/BriefingPage.jsx) |
 | Codespace | [client/src/features/codespace/CodespacePage.jsx](client/src/features/codespace/CodespacePage.jsx) |
+| Faq | [client/src/features/faq/faqPage.jsx](client/src/features/faq/faqPage.jsx) |
 | Help | [client/src/features/help/HelpPage.jsx](client/src/features/help/HelpPage.jsx) |
 | Landing | [client/src/features/landing/LandingPage.jsx](client/src/features/landing/LandingPage.jsx) |
 | Open source | [client/src/features/opensource/OpenSourcePage.jsx](client/src/features/opensource/OpenSourcePage.jsx) |
