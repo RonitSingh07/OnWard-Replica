@@ -1,0 +1,37 @@
+name: wHACKiest README
+description: Writes and maintains a README that fits what the project actually is.
+author: wHACKiest
+branding: { icon: book-open, color: purple }
+inputs:
+  problem-statement:
+    description: The hackathon problem statement as text. Without it, PROBLEM_STATEMENT.md is used.
+    default: ''
+  mode:
+    description: commit pushes the README, pull-request opens a pull request, check only fails when it is out of date.
+    default: commit
+  ai-key:
+    description: Optional Gemini or OpenAI key for richer prose. Every section works without it.
+    default: ''
+  ai-provider:
+    description: Which service the key belongs to, gemini or openai.
+    default: gemini
+  github-token:
+    description: Token used to open pull requests.
+    default: ${{ github.token }}
+outputs:
+  changed:
+    description: true when the README changed.
+    value: ${{ steps.write.outputs.changed }}
+runs:
+  using: composite
+  steps:
+    - id: write
+      shell: bash
+      env:
+        WHACK_PROBLEM_STATEMENT: ${{ inputs.problem-statement }}
+        WHACK_REPO_DESCRIPTION: ${{ github.event.repository.description }}
+        WHACK_MODE: ${{ inputs.mode }}
+        GEMINI_API_KEY: ${{ inputs.ai-provider == 'gemini' && inputs.ai-key || '' }}
+        OPENAI_API_KEY: ${{ inputs.ai-provider == 'openai' && inputs.ai-key || '' }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/src/readme/publish.sh"
