@@ -79,6 +79,10 @@ The workspace as a `.zip` for VS Code or another editor: the project with the st
 
 For the Open in VS Code button: `{ "token", "name" }`. VS Code clones `/api/git/:token/:name`, which holds the same files as the `.zip` in one commit. The link is random, ends after 15 minutes or when a new one is made, and does not survive a restart. Nothing can be pushed to it.
 
+### `GET /send?download=…` and `POST /send`
+
+The same as `local-copy/state` and the import, for the OnWard extension in the student's copy (`server/vscode`), which sends changed files on every save. `Authorization: Bearer` holds the key from `.onward/send.json`.
+
 ### `GET /sessions/:sessionId/local-copy/state?download=0123456789abcdef`
 
 What the import compares with: which ticket the copy must belong to, the current hash of every file, and what was already imported from that download.

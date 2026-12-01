@@ -231,9 +231,10 @@ export default function LocalCopyDialog({ sessionId, blocked, saveAll, onImport,
 
               <section aria-labelledby="local-import" className="mt-5 border-t border-line pt-5">
                 <h3 id="local-import" className="font-medium text-ink">
-                  2. Import your work
+                  2. Send your work back
                 </h3>
-                <p className="mt-1">No need to commit or push. You see every changed file before anything is replaced.</p>
+                <p className="mt-1">In VS Code, install OnWard when it is offered (or under the bell, bottom right). Then every save is sent here.</p>
+                <p className="mt-4 text-xs text-muted">Or import it here. You see every changed file first.</p>
                 {blocked && <p className="mt-2 text-bad">Choose which version to keep in the editor first.</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {folder && (

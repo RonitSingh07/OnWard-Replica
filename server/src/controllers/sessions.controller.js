@@ -79,6 +79,14 @@ export function importCopy(req, res) {
   res.status(201).json({ ...result, files: workspace.listFiles(session.id), savedAt: new Date().toISOString() });
 }
 
+/** From VS Code, which needs nothing back but what was taken. */
+export function receiveCopy(req, res) {
+  const session = requireInProgress(req.params.sessionId);
+  const result = workspace.importFiles(session, req.valid.body.download, req.valid.body.files);
+  sessionService.touchSession(session.id);
+  res.status(201).json(result);
+}
+
 export async function runTests(req, res) {
   const testResult = await submissionService.runTests(req.params.sessionId);
   res.status(201).json({ testResult });

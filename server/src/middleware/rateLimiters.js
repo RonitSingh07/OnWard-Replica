@@ -55,6 +55,13 @@ export const copyLimiter = studentLimiter({
   message: 'Too many downloads. Please wait a minute.',
 });
 
+/** From VS Code: two requests for each save. */
+export const sendLimiter = studentLimiter({
+  perStudent: 90,
+  perAddress: 900,
+  message: 'Too many saves. Please wait a minute.',
+});
+
 /** Starting a ticket has no ticket to count by yet. Guests share this by address; an account has its own. */
 export const sessionLimiter = [
   limiter(20, 'Too many tickets started. Please wait a minute.', { skip: (req) => !req.user }),

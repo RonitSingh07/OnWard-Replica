@@ -14,6 +14,7 @@ const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'onward-copy-test-')
 Object.assign(process.env, { NODE_ENV: 'test', DATA_DIRECTORY: dataDirectory, MONGODB_URI: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '' });
 const { createApp } = await import('../src/app.js');
 const { workspacesCollection } = await import('../src/store/index.js');
+const { createSendKey } = await import('../src/services/sendKey.service.js');
 const { compare } = await import('../../client/src/features/codespace/localCopy.js');
 
 let server;
@@ -193,4 +194,35 @@ test('VS Code can clone the project from a link, and the clone can be imported',
   await call('POST', `${at}/local-copy/link`);
   await assert.rejects(git('clone', '-q', address, `${target}/third`));
   fs.rmSync(target, { recursive: true });
+});
+
+test('VS Code can send files to its own ticket with the key in the copy, and to nothing else', async () => {
+  const { at, file, id } = await begin();
+  const copy = await download(at);
+  const inside = (name) => copy.files[`${copy.root}/${name}`];
+  const { address, token } = JSON.parse(inside('.onward/send.json'));
+  assert.match(address, /\/api\/send$/);
+  assert.ok(!token.includes(id) && !Buffer.from(token, 'base64url').toString('latin1').includes(id));
+  const key = (value) => ({ Authorization: `Bearer ${value}`, 'Content-Type': 'application/json' });
+  const note = JSON.parse(inside('.onward/copy.json'));
+  const state = await fetch(`${baseUrl}/send?download=${note.download}`, { headers: key(token) });
+  assert.equal(state.status, 200);
+  const found = await compareWith(at, { ...copy.files, [`${copy.root}/${file}`]: `${inside(file)}\n// saved in VS Code` });
+  assert.deepEqual(found.changes.map((change) => change.path), [file]);
+  const body = JSON.stringify({ download: found.download, files: found.changes.map(({ path: name, content, baseHash }) => ({ path: name, content, baseHash })) });
+  const post = (headers) => fetch(`${baseUrl}/send`, { method: 'POST', headers, body });
+
+  for (const wrong of ['', 'x'.repeat(80), `${token.slice(0, -4)}AAAA`, createSendKey(id, Date.now() - 1)]) assert.equal((await post(key(wrong))).status, 401);
+  assert.equal((await post({ 'Content-Type': 'application/json' })).status, 401);
+  assert.equal((await post(key(token))).status, 201);
+  assert.match((await readFile(at, file)).content, /saved in VS Code$/);
+  // The same version again: it was changed since, so nothing is overwritten.
+  assert.equal((await post(key(token))).status, 409);
+  // The ticket itself does not open with the key.
+  assert.equal((await fetch(`${baseUrl}/sessions/${token}`)).status, 404);
+});
+
+test('VS Code compares exactly as the website does', () => {
+  const read = (name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
+  assert.equal(read('../vscode/compare.mjs'), read('../../client/src/features/codespace/localCopy.js'));
 });

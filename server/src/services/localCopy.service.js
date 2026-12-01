@@ -4,9 +4,15 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { zipSync } from 'fflate';
+import { config } from '../config/env.js';
 import { AppError } from '../lib/AppError.js';
 import { packFiles } from '../utils/gitPack.js';
+import { createSendKey } from './sendKey.service.js';
 import * as workspace from './workspace.service.js';
+
+// The VS Code button and what it needs, see server/vscode. VS Code offers to install it when the folder is opened.
+const EXTENSION = path.resolve(import.meta.dirname, '../../vscode');
+const EXTENSION_FILES = ['package.json', 'extension.js', 'compare.mjs'].map((file) => [`.vscode/extensions/onward/${file}`, fs.readFileSync(path.join(EXTENSION, file))]);
 
 /** Tells a copy of this ticket from a copy of another one. Not the id itself: that opens a guest's ticket. */
 export const copyId = (sessionId) => createHash('sha256').update(`local-copy:${sessionId}`).digest('hex').slice(0, 24);
@@ -71,6 +77,8 @@ function collect(session) {
   files.set('ONWARD-TICKET.md', Buffer.from(describe(session)));
   const note = { copy: copyId(session.id), download: randomBytes(8).toString('hex'), issueId: session.ticket.issueId, madeAt: new Date().toISOString(), files: workspace.listHashes(session.id), crlf };
   files.set('.onward/copy.json', Buffer.from(JSON.stringify(note)));
+  files.set('.onward/send.json', Buffer.from(JSON.stringify({ address: `${config.clientOrigin}/api/send`, token: createSendKey(session.id) })));
+  for (const [file, content] of EXTENSION_FILES) files.set(file, content);
   return { name, files };
 }
 
@@ -96,12 +104,15 @@ ${list(ticket.relevantFiles.map((file) => `\`${file}\``))}
 
 The hidden checks are not in this folder. They run on OnWard.
 
-## Bringing it back
+## Sending it to OnWard
 
-1. On OnWard, open the ticket and choose VS Code, then Import.
-2. Choose this folder, or a .zip of it. You need not commit or push anything. Keep the \`.onward\` folder: OnWard uses it to see what you changed.
-3. Run the tests there and submit.
+1. Trust the folder, then choose Install when VS Code offers the OnWard extension. Not there? Click the bell at the bottom right, or open Extensions and look under Recommended.
+2. Save. Every save is sent to your ticket. There is also a Send to OnWard button at the bottom and at the top right of the editor.
+3. Run the tests on OnWard and submit.
 
+Without the extension: on OnWard, choose VS Code and then this folder, or a .zip of it. Nothing needs to be committed or pushed.
+
+Keep the \`.onward\` folder, and keep this project private: the key in it can send files to your ticket.
 Deleted and renamed files are not taken over, and neither are node_modules or this file.
 ${source ? `\nThe project is ${source.fullName} (${source.url}), ${source.license} licence. Your work is not sent to GitHub.\n` : ''}`;
 }

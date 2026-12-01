@@ -242,31 +242,41 @@ export function useOpenFiles(sessionId, { initialPath, onSaved } = {}) {
     return () => clearTimeout(timer);
   }, [tabs, dirtyCount, saveAll, error, canRetry, conflict]);
 
-  // Leaving the tab saves at once; coming back picks up work done on another device.
+  // Leaving the tab saves at once; coming back picks up work done in VS Code or on another device.
   useEffect(() => {
     function onVisibility() {
       if (document.visibilityState === 'hidden') {
         saveAll().catch(() => {});
         return;
       }
+      refresh();
+    }
+    function refresh() {
       enqueue(async () => {
         if (conflictRef.current) return;
+        const { files: list } = await sessionsApi.listFiles(sessionId);
+        setFiles((current) => (current.join('\n') === list.join('\n') ? current : list));
         const stale = [];
         for (const tab of tabsRef.current.filter((entry) => entry.content === entry.saved)) {
           const { hash } = await sessionsApi.readFile(sessionId, tab.path);
           const now = tabsRef.current.find((entry) => entry.path === tab.path);
           if (hash !== hashes.current.get(tab.path) && now && now.content === now.saved) stale.push(tab.path);
         }
-        if (stale.length > 0) await reloadTabs(stale, { keepEdits: true });
+        if (stale.length === 0) return;
+        await reloadTabs(stale, { keepEdits: true });
+        onSavedRef.current?.();
       }).catch(() => {});
     }
     function onLeave(event) {
       if (tabsRef.current.some((tab) => tab.content !== tab.saved)) event.preventDefault();
     }
     document.addEventListener('visibilitychange', onVisibility);
+    // A window next to VS Code is never hidden, so clicking into it counts too.
+    window.addEventListener('focus', refresh);
     window.addEventListener('beforeunload', onLeave);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', refresh);
       window.removeEventListener('beforeunload', onLeave);
     };
   }, [sessionId, saveAll, enqueue, reloadTabs]);
