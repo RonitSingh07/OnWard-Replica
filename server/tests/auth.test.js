@@ -47,7 +47,7 @@ before(async () => {
 });
 
 beforeEach(() => {
-  for (const ip of ['127.0.0.1', '::ffff:127.0.0.1']) authLimiter.resetKey(ipKeyGenerator(ip));
+  for (const ip of ['127.0.0.1', '::ffff:127.0.0.1']) authLimiter.resetKey(`address:${ipKeyGenerator(ip)}`);
   calls = [];
   replies = {
     'https://github.com/login/oauth/access_token': { body: { access_token: 'github-token' } },
@@ -232,7 +232,7 @@ test('an unknown provider is refused', async () => {
 
 test('sign-in attempts are limited', async () => {
   const statuses = [];
-  for (let attempt = 0; attempt < 31; attempt += 1) statuses.push((await get('/auth/github/start')).status);
+  for (let attempt = 0; attempt < 121; attempt += 1) statuses.push((await get('/auth/github/start')).status);
   assert.equal(statuses[0], 302);
   assert.equal(statuses.at(-1), 429);
 });

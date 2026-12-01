@@ -129,8 +129,10 @@ If the server still has the record, its own copy is returned.
 
 ## Rate limits
 
-| Endpoints | Limit |
+| Endpoints | Limit per minute |
 |---|---|
-| Session creation, manager, teammate, reviews, submission | 20 requests per minute per IP |
-| Test runs | 10 per minute per IP |
-| Record restore | 30 per minute per IP |
+| Manager, teammate, reviews, submission | 20 per account, or per ticket for guests; 120 for all guests behind one address |
+| Test runs | 10 per account, or per ticket for guests; 60 for all guests behind one address |
+| Session creation | 20 per account; 60 for all guests behind one address |
+| Sign-in | 120 per address |
+| Record restore | 120 per account, or per address for guests |

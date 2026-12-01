@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as controller from '../controllers/sessions.controller.js';
 import { requireSessionAccess } from '../middleware/account.js';
-import { aiLimiter, testRunLimiter } from '../middleware/rateLimiters.js';
+import { aiLimiter, sessionLimiter, testRunLimiter } from '../middleware/rateLimiters.js';
 import { validate } from '../middleware/validate.js';
 import {
   chatMessageBody,
@@ -16,7 +16,7 @@ export const sessionsRouter = Router();
 // Runs before every route that names a session, so none can skip the ownership check.
 sessionsRouter.param('sessionId', requireSessionAccess);
 
-sessionsRouter.post('/', aiLimiter, validate('body', createSessionBody), controller.createSession);
+sessionsRouter.post('/', sessionLimiter, validate('body', createSessionBody), controller.createSession);
 sessionsRouter.get('/:sessionId', controller.getSession);
 
 sessionsRouter.post('/:sessionId/manager/messages', aiLimiter, validate('body', chatMessageBody), controller.sendManagerMessage);
